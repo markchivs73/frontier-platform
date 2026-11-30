@@ -285,6 +285,19 @@ public sealed class GraphOrchestratorStepsTests
     }
 
     [Fact]
+    public void BuildSnapshot_StampsTheContractBudgetsVersionFromTheInput()
+    {
+        // S13.147 (ADR-PA55): every checkpoint carries the budgets version, so whichever one closes the run signs it.
+        var context = new FakeTaskOrchestrationContext();
+        var input = OrchestrationFixtures.Input(OrchestrationFixtures.ThreeArtifactChain()) with { ContractBudgetsVersion = 5 };
+        var state = new GraphExecutionState { StartedAtUtc = OrchestrationFixtures.StartedAtUtc };
+
+        var snapshot = GraphOrchestratorSteps.BuildSnapshot(context, input, state, ExecutionStatus.Completed, currentNodeId: null);
+
+        Assert.Equal(5, snapshot.ContractBudgetsVersion);
+    }
+
+    [Fact]
     public void BuildSnapshot_StampsDynamicContextPinFromState()
     {
         // S13.60: the snapshot cites the pin the run holds in state — the final pin, not the input's — so a moved pin (S13.62) is what the evidence sees.

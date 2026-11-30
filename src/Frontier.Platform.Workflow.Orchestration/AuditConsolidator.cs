@@ -63,5 +63,7 @@ internal sealed class AuditConsolidator(IExecutionSnapshotReader snapshotReader,
         Sandbox = engagementId.StartsWith(SandboxEngagementIdPrefix, StringComparison.Ordinal) ? true : null,
         Failure = AuditOutcomeProjector.Failure(snapshot),
         Termination = AuditOutcomeProjector.Termination(snapshot),
+        // S13.147 (ADR-PA55): which governed budgets version the run's validator budgets came from.
+        ContractBudgetsVersion = snapshot.ContractBudgetsVersion,
     };
 }

@@ -149,6 +149,11 @@ public sealed record SignedAuditRecord : IVersionedContract
     [JsonPropertyName("tenant")]
     public string? Tenant { get; init; }
 
+    /// <summary><see cref="AuditRecord.ContractBudgetsVersion"/>, carried through and covered by <see cref="RecordHash"/> (S13.147, ADR-PA55); omitted when null.</summary>
+    [JsonPropertyOrder(26)]
+    [JsonPropertyName("contract_budgets_version")]
+    public int? ContractBudgetsVersion { get; init; }
+
     /// <inheritdoc />
     public void Validate()
     {

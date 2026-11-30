@@ -28,6 +28,11 @@ public sealed class AuditGoldenFileTests
     public void SignedAuditRecordWithTenant_SerializesStablyAndRoundTrips() =>
         ContractRoundTripAssertions.AssertStableAndRoundTrips(AuditContractSamples.SignedAuditRecord() with { Tenant = "contoso" }, "signed_audit_record_tenant.json");
 
+    /// <summary>S13.147 (ADR-PA55): <c>contract_budgets_version</c> follows <c>tenant</c> (order 26). New golden; every older signed-record golden is unchanged.</summary>
+    [Fact]
+    public void SignedAuditRecordWithContractBudgetsVersion_SerializesStablyAndRoundTrips() =>
+        ContractRoundTripAssertions.AssertStableAndRoundTrips(AuditContractSamples.SignedAuditRecord() with { ContractBudgetsVersion = 3 }, "signed_audit_record_contract_budgets_version.json");
+
     [Fact]
     public void SignedAuditRecordWithOptionalFields_IsByteStableAndRoundTrips() =>
         ContractRoundTripAssertions.AssertStableAndRoundTrips(AuditContractSamples.SignedAuditRecordWithOptionalFields(), "signed_audit_record_optional_fields.json");

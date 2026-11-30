@@ -4156,6 +4156,36 @@ Rolling back after stamping has begun has the same effect.
 **Surface.** Additive, not `!`: optional members, a new options type, no new required member (ADR-E15). The
 `ConsolidateAuditActivity` output shape grows by one optional member. New golden `signed_audit_record_tenant.json`.
 
+## ADR-PA55 — the run's contract-budgets version is inside its signed audit record
+
+Consumer task S13.147, from its S13.140 review (2026-11-01); decided in the consumer's 2026-11-24 triage (#714, Mark
+accepted the block): the budgets version rides **both** the orchestration input and the signed record. v0.60.0 landed
+the input half (`GraphOrchestratorInput.ContractBudgetsVersion`, ADR-PA37 as amended 2026-11-25). The run carried the
+four budget values but its signed record could not say which governed version they came from, so the audit could not
+answer "which budgets applied" (ADR-E15 D3's pin set; the consumer's K6).
+
+**Decision.**
+1. *Carrier: the snapshot, as the context pin.* `ExecutionSnapshot` gains an optional `contract_budgets_version`
+   (order 27), which `GraphOrchestratorSteps.BuildSnapshot` copies from the input at every checkpoint. The consolidator
+   copies it from the final snapshot onto `AuditRecord` (order 22) and the hasher carries it to and from
+   `SignedAuditRecord` (order 26), inside the hashed and signed bytes. It does not ride `ConsolidateAuditInput`: the
+   consumer closes terminated runs and heals missing audits by calling the consolidator itself from a snapshot it
+   reads, and the snapshot is what all three paths share. This mirrors `dynamic_context_epoch` (ADR-PA18).
+2. *Dispatcher runs.* A child inherits its parent's budgets and version at spawn (ADR-PA37 amendment), so each
+   child's record names the version it ran under. A dispatcher writes no execution record, so nothing else changes.
+3. *Old records.* Null is omitted before hashing, so every record signed before the field existed recomputes its
+   stored hash and verifies; every existing golden is unchanged. No schema version moves: the change is additive and
+   optional under the ADR-E15 floor, as ADR-PA18 and ADR-PA54 were.
+
+**Rollout order.** A binary from before this change recomputes a record's hash without the field, so it reads a record
+carrying it as broken. Unlike the tenant there is no option to hold it back: the field is written as soon as the
+consumer pins a budgets version, which it already does on v0.60.0. Every reader of the chain must therefore be on this
+release before any writer is; the consumer moves both heads in lockstep, which satisfies that.
+
+**Surface.** Additive, not `!`: three optional members, no new required member. The `SnapshotStateActivity` input and
+`ConsolidateAuditActivity` output shapes each grow by one optional member. New goldens
+`execution_snapshot_contract_budgets_version.json` and `signed_audit_record_contract_budgets_version.json`.
+
 ## Consumer S13.328 (a2) — a lost compensation is contained, not repaired (2026-11-25 run 3; triage 2026-11-24, accepted block)
 
 `MappingGovernanceService` and `RoleDefinitionGovernanceService` called `IMappingDecisionRecorder.RecordCompensationAsync` unguarded, at eight places. Four of them were `catch { compensate; throw; }` and four were lost races that retry. A recorder whose compensation threw therefore replaced the store's failure, or aborted the retry. The consumer's own recorder already contained the failure (consumer S13.326), but the port did not require it.

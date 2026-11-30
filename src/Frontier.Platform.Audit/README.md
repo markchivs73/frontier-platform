@@ -171,6 +171,12 @@ one when the option is unset) is refused. Roll out with it unset, and set
 it only once no older binary reads the chain: an older binary hashes without the field and reads a stamped record as
 broken.
 
+**The run's contract-budgets version is inside the signed record (ADR-PA55).** The consolidator copies
+`contract_budgets_version` from the final snapshot, which the orchestrator stamps from its input at every checkpoint.
+A run that pinned no budgets record writes no field, exactly as before. As with the tenant, a binary from before the
+field hashes without it and reads a record carrying it as broken, so every verifier must be on this release before a
+writer is.
+
 **Verification recomputes; it does not re-hash the stored bytes.** `AuditChainVerifier` rehydrates
 each record and re-serializes it through `CanonicalProfile`. That is why this package is one of
 the two hardest constraints on canonical serialization in the platform: a change to the profile,
