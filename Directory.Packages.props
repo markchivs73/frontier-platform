@@ -61,7 +61,7 @@
   <ItemGroup>
     <PackageVersion Include="Microsoft.Extensions.AI" Version="10.11.1" />
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="10.11.1" />
-    <PackageVersion Include="Anthropic" Version="13.12.0" />
+    <PackageVersion Include="Anthropic" Version="13.14.0" />
     <PackageVersion Include="OpenAI" Version="2.15.0" />
   </ItemGroup>
 
@@ -100,7 +100,7 @@
        Frontier.Platform.Contracts; no type from either appears on a public surface. -->
   <ItemGroup>
     <PackageVersion Include="Corvus.Text.Json.Validator" Version="5.8.12" />
-    <PackageVersion Include="Celly" Version="1.2.0" />
+    <PackageVersion Include="Celly" Version="1.2.1" />
   </ItemGroup>
 
 </Project>
