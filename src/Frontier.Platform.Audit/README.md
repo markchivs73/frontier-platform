@@ -175,7 +175,7 @@ broken.
 `contract_budgets_version` from the final snapshot, which the orchestrator stamps from its input at every checkpoint.
 A run that pinned no budgets record writes no field, exactly as before. As with the tenant, a binary from before the
 field hashes without it and reads a record carrying it as broken, so every verifier must be on this release before a
-writer is.
+writer is. Nothing here enforces that order; the deploying application owns it.
 
 **Verification recomputes; it does not re-hash the stored bytes.** `AuditChainVerifier` rehydrates
 each record and re-serializes it through `CanonicalProfile`. That is why this package is one of

@@ -56,6 +56,22 @@ public sealed class DispatcherChildProjectionTests
         Assert.All(snapshots, snapshot => Assert.Equal("TICKET-1", snapshot.WorkItemId));
     }
 
+    /// <summary>
+    /// S13.147 (ADR-PA55 §2): a child's sequence-0 snapshot and every later one carry the budgets version it
+    /// inherited, so whichever checkpoint closes the child signs the version it ran under.
+    /// </summary>
+    [Fact]
+    public async Task RunAsync_DispatcherChild_EverySnapshotFromSequenceZeroCarriesTheBudgetsVersion()
+    {
+        var snapshots = new List<ExecutionSnapshot>();
+        var context = Harness(snapshots);
+
+        await orchestrator.RunAsync(context, ChildInput("TICKET-1") with { ContractBudgetsVersion = 6 });
+
+        Assert.Equal(0, snapshots[0].Sequence);
+        Assert.All(snapshots, snapshot => Assert.Equal(6, snapshot.ContractBudgetsVersion));
+    }
+
     /// <summary>Sequence 0 is written once and the walk's own counter still starts at 1, so nothing overwrites it.</summary>
     [Fact]
     public async Task RunAsync_DispatcherChild_SequencesAreContiguousFromZero()

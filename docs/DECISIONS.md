@@ -4168,11 +4168,14 @@ answer "which budgets applied" (ADR-E15 D3's pin set; the consumer's K6).
 1. *Carrier: the snapshot, as the context pin.* `ExecutionSnapshot` gains an optional `contract_budgets_version`
    (order 27), which `GraphOrchestratorSteps.BuildSnapshot` copies from the input at every checkpoint. The consolidator
    copies it from the final snapshot onto `AuditRecord` (order 22) and the hasher carries it to and from
-   `SignedAuditRecord` (order 26), inside the hashed and signed bytes. It does not ride `ConsolidateAuditInput`: the
-   consumer closes terminated runs and heals missing audits by calling the consolidator itself from a snapshot it
-   reads, and the snapshot is what all three paths share. This mirrors `dynamic_context_epoch` (ADR-PA18).
-2. *Dispatcher runs.* A child inherits its parent's budgets and version at spawn (ADR-PA37 amendment), so each
-   child's record names the version it ran under. A dispatcher writes no execution record, so nothing else changes.
+   `SignedAuditRecord` (order 26), inside the hashed and signed bytes. It does not ride `ConsolidateAuditInput`: besides the
+   orchestrator's own close, the consumer closes a terminated run by calling the consolidator itself from the latest
+   snapshot it reads (its `AuditedExecutionTerminator`), so the snapshot is the input both consolidating paths share.
+   (The consumer's recovery sweep only detects a missing audit; it does not re-consolidate.) This mirrors
+   `dynamic_context_epoch` (ADR-PA18).
+2. *Dispatcher runs.* A child inherits its parent's budgets and version at spawn (ADR-PA37 amendment), and its
+   sequence-0 snapshot and every later one carry it, so each child's record names the version it ran under. The
+   dispatcher itself calls no consolidation activity, so nothing else changes.
 3. *Old records.* Null is omitted before hashing, so every record signed before the field existed recomputes its
    stored hash and verifies; every existing golden is unchanged. No schema version moves: the change is additive and
    optional under the ADR-E15 floor, as ADR-PA18 and ADR-PA54 were.
@@ -4180,7 +4183,9 @@ answer "which budgets applied" (ADR-E15 D3's pin set; the consumer's K6).
 **Rollout order.** A binary from before this change recomputes a record's hash without the field, so it reads a record
 carrying it as broken. Unlike the tenant there is no option to hold it back: the field is written as soon as the
 consumer pins a budgets version, which it already does on v0.60.0. Every reader of the chain must therefore be on this
-release before any writer is; the consumer moves both heads in lockstep, which satisfies that.
+release before any writer is. The consumer's lockstep `FrontierPlatformVersion` puts every process it builds on the
+same package version, but it does not order a deploy: nothing in the platform enforces this, so the consumer must
+deploy its verifying processes no later than its writing ones (or all at once).
 
 **Surface.** Additive, not `!`: three optional members, no new required member. The `SnapshotStateActivity` input and
 `ConsolidateAuditActivity` output shapes each grow by one optional member. New goldens
