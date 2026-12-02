@@ -133,4 +133,23 @@ public sealed class AuditConsolidatorTests
         Assert.Equal(2, record.DynamicContextEpoch);
         Assert.Equal("deadbeef", record.DynamicContextHash);
     }
+
+    [Fact]
+    public void BuildAuditRecord_CopiesTheContractBudgetsVersionFromSnapshot()
+    {
+        // S13.147 (ADR-PA55): the signed record names the governed budgets version, not only the values the run carried.
+        var snapshot = WorkflowEventProjectorTests.Snapshot() with { ContractBudgetsVersion = 7 };
+
+        var record = AuditConsolidator.BuildAuditRecord(Input, Input.EngagementId, Input.WorkflowId, snapshot, []);
+
+        Assert.Equal(7, record.ContractBudgetsVersion);
+    }
+
+    [Fact]
+    public void BuildAuditRecord_SnapshotWithoutABudgetsVersion_OmitsIt()
+    {
+        var record = AuditConsolidator.BuildAuditRecord(Input, Input.EngagementId, Input.WorkflowId, WorkflowEventProjectorTests.Snapshot(), []);
+
+        Assert.Null(record.ContractBudgetsVersion);
+    }
 }

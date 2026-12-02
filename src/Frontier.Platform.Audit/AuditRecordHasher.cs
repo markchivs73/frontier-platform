@@ -59,6 +59,7 @@ internal static class AuditRecordHasher
         Failure = record.Failure,
         Termination = record.Termination,
         Tenant = record.Tenant,
+        ContractBudgetsVersion = record.ContractBudgetsVersion,
         PreviousRecordHash = previousRecordHash,
         RecordHash = recordHash,
         Signature = signature,
@@ -90,5 +91,6 @@ internal static class AuditRecordHasher
         Failure = record.Failure,
         Termination = record.Termination,
         Tenant = record.Tenant,
+        ContractBudgetsVersion = record.ContractBudgetsVersion,
     };
 }

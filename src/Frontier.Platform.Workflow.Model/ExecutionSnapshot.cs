@@ -238,6 +238,19 @@ public sealed record ExecutionSnapshot : IVersionedContract
     [JsonPropertyName("terminated_at_utc")]
     public DateTime? TerminatedAtUtc { get; init; }
 
+    /// <summary>
+    /// The version of the governed contract-budgets record the run's validator budgets came from (consumer
+    /// S13.147, ADR-PA55), copied from the orchestration input's <c>contract_budgets_version</c> at every
+    /// checkpoint so the audit consolidator can sign it into the run's record.
+    /// <para>
+    /// <b>Additive and optional</b> per the ADR-E15 floor: <see langword="null"/> (omitted on the wire) when the
+    /// run pinned no budgets record, and on snapshots written before this field existed.
+    /// </para>
+    /// </summary>
+    [JsonPropertyOrder(27)]
+    [JsonPropertyName("contract_budgets_version")]
+    public int? ContractBudgetsVersion { get; init; }
+
     /// <inheritdoc />
     public void Validate()
     {

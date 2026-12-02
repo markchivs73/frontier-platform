@@ -154,6 +154,16 @@ public sealed record AuditRecord : IVersionedContract
     [JsonPropertyName("tenant")]
     public string? Tenant { get; init; }
 
+    /// <summary>
+    /// The version of the governed contract-budgets record the run's validator budgets came from (consumer
+    /// S13.147, ADR-PA55), so the signed record answers which budgets applied, not only the values the run
+    /// carried. Copied from the final snapshot. <see langword="null"/> (omitted on the wire) when the run pinned
+    /// no budgets record, and on records written before the field existed, so their signed bytes are unaffected.
+    /// </summary>
+    [JsonPropertyOrder(22)]
+    [JsonPropertyName("contract_budgets_version")]
+    public int? ContractBudgetsVersion { get; init; }
+
     /// <inheritdoc />
     public void Validate()
     {

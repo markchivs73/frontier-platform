@@ -1,1 +1,5 @@
 #nullable enable
+Frontier.Platform.Audit.AuditRecord.ContractBudgetsVersion.get -> int?
+Frontier.Platform.Audit.AuditRecord.ContractBudgetsVersion.init -> void
+Frontier.Platform.Audit.SignedAuditRecord.ContractBudgetsVersion.get -> int?
+Frontier.Platform.Audit.SignedAuditRecord.ContractBudgetsVersion.init -> void

@@ -62,6 +62,21 @@ public sealed class AuditChainVerifierTests
         Assert.Equal(tampered.ExecutionId, result.BrokenLinkAt);
     }
 
+    /// <summary>S13.147 (ADR-PA55): the budgets version sits inside the hashed bytes, so a record carrying it verifies and an edited version is caught.</summary>
+    [Fact]
+    public void Verify_RecordWithContractBudgetsVersion_VerifiesAndAnEditedVersionIsCaught()
+    {
+        var record = Sign(AuditRecordHasherTests.Sample() with { ContractBudgetsVersion = 3 }, AuditRecordHasher.ComputeGenesisHash("eng-1"), V1);
+        var tampered = record with { ContractBudgetsVersion = 2 };
+
+        var valid = AuditChainVerifier.Verify([record], record.ExecutionId, "eng-1", Keys(V1));
+        var broken = AuditChainVerifier.Verify([tampered], tampered.ExecutionId, "eng-1", Keys(V1));
+
+        Assert.True(valid.ChainValid);
+        Assert.False(broken.SignatureValid);
+        Assert.Equal(tampered.ExecutionId, broken.BrokenLinkAt);
+    }
+
     /// <summary>ADR-PA41: MCP steps sit inside the hashed bytes, so a record naming them signs and verifies, and an edited contract hash is caught.</summary>
     [Fact]
     public void Verify_RecordWithMcpToolInvocations_VerifiesAndAnEditedContractHashIsCaught()

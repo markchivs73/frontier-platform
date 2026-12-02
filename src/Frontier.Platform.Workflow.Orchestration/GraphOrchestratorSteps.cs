@@ -771,6 +771,7 @@ internal static class GraphOrchestratorSteps
         DynamicContextHash = state.DynamicContextHash,
         ExecutionMode = input.Definition.Mode,
         WorkItemId = input.WorkItemId,
+        ContractBudgetsVersion = input.ContractBudgetsVersion,
     };
 
     /// <summary>

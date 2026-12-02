@@ -49,6 +49,11 @@ public sealed class ContractGoldenFileTests
     public void ExecutionSnapshotTerminated_SerializesStablyAndRoundTrips() =>
         ContractRoundTripAssertions.AssertStableAndRoundTrips(ContractSamples.ExecutionSnapshotTerminated(), "execution_snapshot_terminated.json");
 
+    /// <summary>S13.147 (ADR-PA55): <c>contract_budgets_version</c> after every existing member. New golden; every older snapshot golden is unchanged.</summary>
+    [Fact]
+    public void ExecutionSnapshotWithContractBudgetsVersion_SerializesStablyAndRoundTrips() =>
+        ContractRoundTripAssertions.AssertStableAndRoundTrips(ContractSamples.ExecutionSnapshot() with { ContractBudgetsVersion = 3 }, "execution_snapshot_contract_budgets_version.json");
+
     [Fact]
     public void WorkflowDefinition_SerializesStablyAndRoundTrips() =>
         ContractRoundTripAssertions.AssertStableAndRoundTrips(ContractSamples.WorkflowDefinition(), "workflow_definition.json");
