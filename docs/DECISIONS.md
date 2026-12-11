@@ -2674,11 +2674,12 @@ Serialization was taken: the first would give the interpreter two third-party en
 validation without a single owner; the second would break Serialization's references-only-Abstractions
 rule.
 
-**The engines sit behind internal ports.** JSON Schema is Corvus.Text.Json.Validator 5.7.9 (TD-18)
-behind `ISchemaEngine`, configured with file and HTTP resolution off, `format` as an annotation and
-a regex timeout from options. Corvus caches compiled schemas process-wide by URI, so each one is
-compiled under `urn:frontier:contract:{hash}` with the cache refreshed; two contracts declaring the
-same `$id` stay apart. No Corvus or Celly type is on the public surface.
+**The engines sit behind internal ports.** JSON Schema is Corvus.Text.Json.Validator (TD-18; decided
+at 5.7.9, pinned at 5.8.13 since v0.61.0) behind `ISchemaEngine`, configured with file and HTTP
+resolution off, `format` as an annotation and a regex timeout from options. Corvus caches compiled
+schemas process-wide by URI, so each one is compiled under `urn:frontier:contract:{hash}` with the
+cache refreshed; two contracts declaring the same `$id` stay apart. No Corvus or Celly type is on
+the public surface.
 
 **Corvus's analyzers are removed for every consumer.** `Corvus.Text.Json` ships analyzers (CTJ001)
 that flag ordinary `System.Text.Json` code, and `ExcludeAssets` does not stop them arriving
@@ -2717,8 +2718,8 @@ failures by evaluation path. A `pattern` that exceeds `RegexMatchTimeoutMillisec
 refuses the payload; it is the one wall-clock limit, and validation runs inside an activity whose
 result is recorded, so replay never re-runs it.
 
-**CEL rules, decided here (slice 1b):** Celly 1.2.0 (TD-17) behind the internal `IRuleEngine`, with
-the standard library and no extension libraries.
+**CEL rules, decided here (slice 1b):** Celly (TD-17; decided at 1.2.0, pinned at 1.2.1 since
+v0.61.0) behind the internal `IRuleEngine`, with the standard library and no extension libraries.
 - **`self` is typed from the schema** (Mark, 2026-10-29). `CelSchemaTypes` maps an object with
   `properties` to a struct named `contract.S{n}`, an object without to `map(string, T)`, an array to
   `list(T)`, and anything it cannot type exactly (unions, `oneOf`, a type list, an anchor `$ref`) to
@@ -2741,11 +2742,23 @@ the standard library and no extension libraries.
   consumer's TD-17, which had the cel-spec suite running in this repo's CI). The suite exists only in
   the cel-spec and Celly repositories, and no third-party repository code is copied into this one: the
   only Celly code here is the NuGet package, used under its Apache-2.0 licence. The evidence for the
-  pin is Celly's own CI for the commit its 1.2.0 package was built from (`fb0b964`; build-test green
-  on Linux, Windows and macOS, 2,456 of 2,456 cel-spec cases, an empty known-failures list). Our own
-  tests run the real package over everything a contract rule can reach. The release routine re-checks
-  the evidence whenever the pin moves. TD-17's trigger to vendor Celly's source if it goes six months
-  without a release we need is unchanged; that would be a decision of its own.
+  original pin was Celly's own CI for the commit its 1.2.0 package was built from (`fb0b964`;
+  build-test green on Linux, Windows and macOS, 2,456 of 2,456 cel-spec cases, an empty
+  known-failures list). Our own tests run the real package over everything a contract rule can
+  reach. The release routine re-checks the evidence whenever the pin moves, for both engines, and
+  records it here. TD-17's trigger to vendor Celly's source if it goes six months without a release
+  we need is unchanged; that would be a decision of its own.
+- **Pin evidence at v0.61.0** (release step 0, 2026-12-11). **Celly 1.2.1**: its nuspec names source
+  commit `1e64f63` (upstream tag v1.2.1); Celly's CI run 46120206412 on that commit is green
+  (build-test on Linux, Windows and macOS, and pack), each running 2,456 of 2,456 cel-spec cases,
+  and `testdata/known-failures.txt` lists no entries, so nothing regressed from 1.2.0.
+  **Corvus.Text.Json.Validator 5.8.13**: Bowtie's draft 2020-12 run started 2026-12-10 22:43 UTC
+  tested 5.8.13, and its v5 engine, the one `Corvus.Text.Json` uses, passed all 1,350 tests with no
+  failures and no errors (the v4 engine's one failure and one codegen error are in an engine this
+  library does not use). Dependabot's 5.8.14 (#224) was pinned back to 5.8.13 (#225) because Bowtie
+  had not yet reported on it; it moves when Bowtie's report for it is clean. Corvus's earlier moves,
+  5.7.9 to 5.8.12 (#200, #205), shipped in v0.60.0 without this check, and 5.8.13 is the first
+  Corvus pin with recorded evidence.
 - **Registration runs every schema-valid example through every rule.** An example a rule rejects
   refuses an authored contract and warns on a discovered one. A rule that does not compile refuses
   any contract.
