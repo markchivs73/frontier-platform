@@ -36,8 +36,8 @@
   <!-- Kept equal to the root Directory.Packages.props by hand: Dependabot skips samples/, and a
        lower version here fails the build as a package downgrade (NU1605). -->
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.15" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
   </ItemGroup>
 
 </Project>
