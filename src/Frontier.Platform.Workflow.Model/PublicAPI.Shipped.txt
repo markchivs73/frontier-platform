@@ -109,6 +109,8 @@ Frontier.Platform.Workflow.Model.ExecutionSnapshot.CheckpointedAtUtc.get -> Syst
 Frontier.Platform.Workflow.Model.ExecutionSnapshot.CheckpointedAtUtc.init -> void
 Frontier.Platform.Workflow.Model.ExecutionSnapshot.CompletedSteps.get -> System.Collections.Generic.IReadOnlyList<Frontier.Platform.Workflow.Model.StepCompletion!>!
 Frontier.Platform.Workflow.Model.ExecutionSnapshot.CompletedSteps.init -> void
+Frontier.Platform.Workflow.Model.ExecutionSnapshot.ContractBudgetsVersion.get -> int?
+Frontier.Platform.Workflow.Model.ExecutionSnapshot.ContractBudgetsVersion.init -> void
 Frontier.Platform.Workflow.Model.ExecutionSnapshot.CurrentNodeId.get -> string?
 Frontier.Platform.Workflow.Model.ExecutionSnapshot.CurrentNodeId.init -> void
 Frontier.Platform.Workflow.Model.ExecutionSnapshot.Decisions.get -> System.Collections.Generic.IReadOnlyList<Frontier.Platform.Abstractions.HitlDecision!>!

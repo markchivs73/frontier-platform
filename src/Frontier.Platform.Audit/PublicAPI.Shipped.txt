@@ -98,6 +98,8 @@ Frontier.Platform.Audit.AuditRecord.CacheMetrics.get -> Frontier.Platform.Audit.
 Frontier.Platform.Audit.AuditRecord.CacheMetrics.init -> void
 Frontier.Platform.Audit.AuditRecord.ClosedAtUtc.get -> System.DateTime
 Frontier.Platform.Audit.AuditRecord.ClosedAtUtc.init -> void
+Frontier.Platform.Audit.AuditRecord.ContractBudgetsVersion.get -> int?
+Frontier.Platform.Audit.AuditRecord.ContractBudgetsVersion.init -> void
 Frontier.Platform.Audit.AuditRecord.DefinitionHash.get -> string!
 Frontier.Platform.Audit.AuditRecord.DefinitionHash.init -> void
 Frontier.Platform.Audit.AuditRecord.DefinitionVersion.get -> int
@@ -483,6 +485,8 @@ Frontier.Platform.Audit.SignedAuditRecord.CacheMetrics.get -> Frontier.Platform.
 Frontier.Platform.Audit.SignedAuditRecord.CacheMetrics.init -> void
 Frontier.Platform.Audit.SignedAuditRecord.ClosedAtUtc.get -> System.DateTime
 Frontier.Platform.Audit.SignedAuditRecord.ClosedAtUtc.init -> void
+Frontier.Platform.Audit.SignedAuditRecord.ContractBudgetsVersion.get -> int?
+Frontier.Platform.Audit.SignedAuditRecord.ContractBudgetsVersion.init -> void
 Frontier.Platform.Audit.SignedAuditRecord.DefinitionHash.get -> string!
 Frontier.Platform.Audit.SignedAuditRecord.DefinitionHash.init -> void
 Frontier.Platform.Audit.SignedAuditRecord.DefinitionVersion.get -> int
