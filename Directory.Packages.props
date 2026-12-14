@@ -18,7 +18,7 @@
 
   <!-- Test-framework packages -->
   <ItemGroup>
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
@@ -30,7 +30,7 @@
        Newtonsoft.Json is not used in platform code: the Cosmos SDK's build targets
        mandate the explicit reference (S11.2/S11.3). -->
   <ItemGroup>
-    <PackageVersion Include="Microsoft.Azure.Cosmos" Version="3.64.0" />
+    <PackageVersion Include="Microsoft.Azure.Cosmos" Version="3.65.0" />
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
 
@@ -42,7 +42,7 @@
   <!-- Key Vault keys + the one credential (ADR-SEC3, ADR-PA33): ES256 audit-record signing
        performed inside the vault, with the private key never leaving it. -->
   <ItemGroup>
-    <PackageVersion Include="Azure.Security.KeyVault.Keys" Version="4.10.2" />
+    <PackageVersion Include="Azure.Security.KeyVault.Keys" Version="4.11.0" />
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
   </ItemGroup>
 
@@ -61,7 +61,7 @@
   <ItemGroup>
     <PackageVersion Include="Microsoft.Extensions.AI" Version="10.11.1" />
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="10.11.1" />
-    <PackageVersion Include="Anthropic" Version="13.17.0" />
+    <PackageVersion Include="Anthropic" Version="13.20.0" />
     <PackageVersion Include="OpenAI" Version="2.15.0" />
   </ItemGroup>
 
@@ -74,32 +74,32 @@
   <!-- DI registration for platform libraries that don't reference Microsoft.AspNetCore.App
        (doc 00 §9: AddFrontierXxx() extensions, consumer-owned interfaces, no SDK types) -->
   <ItemGroup>
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.16" />
     <!-- Test projects only (S13.192): the generic host the replay suite runs the DTS worker in. -->
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
   </ItemGroup>
 
   <!-- Options pattern: bind + validate library-owned configuration sections (doc 12 §4) -->
   <ItemGroup>
-    <PackageVersion Include="Microsoft.Extensions.Configuration" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.16" />
     <!-- On-demand live gates read their location from the environment or user-secrets, never
          from a committed value (S13.107 live proof). Test projects only. -->
-    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Options.DataAnnotations" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Options.DataAnnotations" Version="10.0.16" />
   </ItemGroup>
 
   <!-- Contracts as data (ADR-E27, ADR-PA38): JSON Schema 2020-12 validation (TD-18) and CEL
        rules (TD-17). Both are pinned exactly and sit behind internal ports in
        Frontier.Platform.Contracts; no type from either appears on a public surface. -->
   <ItemGroup>
-    <PackageVersion Include="Corvus.Text.Json.Validator" Version="5.8.14" />
+    <PackageVersion Include="Corvus.Text.Json.Validator" Version="5.8.13" />
     <PackageVersion Include="Celly" Version="1.2.1" />
   </ItemGroup>
 
