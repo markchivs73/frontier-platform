@@ -6,7 +6,7 @@
 
 ## Where it is
 - `main` @ 7c7d014 = v0.61.0 (#227), published, with CI green and nothing unreleased. It signs each run's contract-budgets version into its audit record (ADR-PA55). `docs/DECISIONS.md` runs to ADR-PA55.
-- 23 releases since v0.38.0. The main additions: JCS node hashing (v0.39.0), contracts as data in `Frontier.Platform.Contracts` (ADR-PA38, PA39, PA42, PA43), governed role definitions (PA40), audit records for failed and terminated runs (PA46, PA47), and runtime HTTP profiles (PA48). v0.60.0 added the bounded decided-by query (PA49), the design-history switch (PA51) and the audit tenant stamp (PA54).
+- 26 releases since v0.38.0. The main additions: JCS node hashing (v0.39.0), contracts as data in `Frontier.Platform.Contracts` (ADR-PA38, PA39, PA42, PA43), governed role definitions (PA40), audit records for failed and terminated runs (PA46, PA47), and runtime HTTP profiles (PA48). v0.60.0 added the bounded decided-by query (PA49), the design-history switch (PA51) and the audit tenant stamp (PA54).
 - One open PR: #228 (`feature/S13.8a-event-publishing`, ADR-PA56, additive). CI is green and it merges cleanly. The advisory pr-verifier says FAIL on 04f48b8: 4 claims unverified and 1 contradicted. The contradiction is in the PR text, which names one coverage exclusion where there are four.
 - Dependabot opens grouped PRs weekly and CodeQL runs weekly (#191). Corvus.Text.Json.Validator is held at 5.8.13.
 
