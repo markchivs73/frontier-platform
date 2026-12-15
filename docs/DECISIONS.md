@@ -4215,7 +4215,8 @@ left to the build or did not specify; they are built, but **not frozen**.
 1. *Kernel promotion (decision 5).* `TypedPayload` and `PayloadRef` are compiled into `Frontier.Platform.Abstractions`.
    They keep their full names (namespace `Frontier.Platform.Workflow.Model`), because a type forward requires an
    unchanged name. `Frontier.Platform.Serialization`, where ADR-PA30 put them, and `Frontier.Platform.Workflow.Model`
-   both `[TypeForwardedTo]` the kernel, so binaries built against v0.61.0 still bind, and source still compiles because
+   both `[TypeForwardedTo]` the kernel, so binaries built against v0.61.0 still bind (`EnvelopeForwardingTests`
+   resolves a type reference scoped to each older assembly, which is what such a binary carries, to the kernel type), and source still compiles because
    both assemblies reference the kernel transitively. Nothing on the wire changes: the two golden files are copied
    byte-identical into the Abstractions suite (`EnvelopePromotionTests`), and the Workflow.Model goldens they came from
    pass unchanged. The kernel stays dependency-free (ADR-PA1), because the types need only `System.Text.Json`, which the
@@ -4230,14 +4231,19 @@ left to the build or did not specify; they are built, but **not frozen**.
    are structural:
    - *Renames and projections only.* The options validator accepts only names and dotted property paths, so no
      condition can be written.
-   - *Never dereference.* `EventPublishing_ReferencesNoStorageSdk` fails if the assembly ever references a storage SDK.
+   - *Never dereference, never orchestrate.* `EventPublishingDriftGuardTests` holds the assembly's references to an
+     allow-list (the BCL minus `System.Net.*`, Microsoft.Extensions, the kernel and Serialization, Azure.Core,
+     Azure.Identity and Azure.Messaging.EventGrid), so a storage SDK of any vendor, an `HttpClient` fetch of
+     `storage_uri`, or a DurableTask reference fails the build's tests. No type names an HTTP or socket type, and only
+     `EventGridSender` names an Azure type.
    The adapter's decisions are unit-tested over an internal `IEventGridSender` fake. The SDK call is the only excluded
    glue, and no test calls Azure.
 
 **Proposed (run 5) — pending Mark.**
 1. *Gate-notify refactor (lever left by ADR-E17).* **Not refactored.** `RequestApprovalActivity` and
    `EscalateApprovalActivity` stay as they are. Approval outcomes can reach external subscribers as derived events from
-   the recorded gate facts, like any other fact. Whether HITL delivery moves onto the notification-connector seam is
+   the recorded gate facts, like any other fact, once the consumer's reader emits a gate decision as a `node_fact` on
+   the gate node (`PlatformEventProjectorTests.Project_MappedGateDecisionFact_YieldsTheApprovalOutcomeEvent`). Whether HITL delivery moves onto the notification-connector seam is
    decided with the consumer's S13.55 (approver reach), whose brief already leaves its transport open on this build.
    *Alternative:* move both activities onto a notification-connector port now, so all outbound delivery shares one
    mechanism.
@@ -4245,7 +4251,7 @@ left to the build or did not specify; they are built, but **not frozen**.
    in-library buffer.** `IRecordedFactSink.AcceptAsync` publishes each change-feed batch as one batch and throws when
    the publisher does. The consumer checkpoints only after it returns, so a slow topic stalls the feed lease, and that
    stall is the back-pressure. Slow subscribers are Event Grid's problem, through per-subscription retry and
-   dead-lettering. *Alternative:* a bounded in-process queue with a drop or spill policy, which adds state the platform
+   dead-lettering, which is topic subscription configuration and has no code or test here. *Alternative:* a bounded in-process queue with a drop or spill policy, which adds state the platform
    would then have to make durable.
 3. *The change-feed seam (decision 1 says what is consumed, not who hosts the reader).* **The consumer hosts the
    reader.** It owns the containers and document shapes, so it maps documents to the in-memory `RecordedFact` and
@@ -4259,7 +4265,10 @@ left to the build or did not specify; they are built, but **not frozen**.
    under it, so K4's typed-surface rule (`UntypedPayloadTests`) needs no new allow-list entry. *Alternative:* derive
    `events/{event name}/1.0` and drop the setting.
 6. *The projection source and gaps.* A projection reads the output's inline `payload`, or else the `facts` beside its
-   ref. A path that resolves to nothing is left out, not failed. Fields are written in ordinal order, so the bytes never
+   ref. Each field copies one scalar value; a path that resolves to nothing, or ends on an object or array, is left
+   out, not failed, so a mapping cannot copy a recorded subtree into an event (this is how "facts and refs, never
+   content" is held in code: staged bytes are never fetched, and only named scalars are copied). *Alternative:* read
+   only the `facts` beside a ref and never an inline `payload`, which leaves inline outputs unmappable. Fields are written in ordinal order, so the bytes never
    depend on configuration order. *Alternative:* fail the fact when a mapped path is missing, which would stall the
    feed on one bad output.
 7. *Defaults and malformed input.* Status events are **off** unless `PublishWorkflowStatusEvents` is set. A malformed
@@ -4269,6 +4278,15 @@ left to the build or did not specify; they are built, but **not frozen**.
    which consumer idempotency needs. A fact mapped to two event names yields two ids.
 
 **Not built in this PR (recorded, not dropped).**
+- *Adapter-only settings when the publisher is replaced.* The validator requires `EventGridTopicEndpoint` and
+  `EventSource` even when the consumer registers its own `IPlatformEventPublisher`, though only the Event Grid adapter
+  reads them (the smoke consumer supplies a placeholder endpoint for this reason). The validator cannot see which
+  publisher is registered. *Proposed (run 5) — pending Mark:* keep it, since a deployment that swaps the publisher is
+  rare and a placeholder is harmless. *Alternative:* move both checks into the adapter's construction, which fails at
+  first resolution rather than at start.
+- *The SDK call and the credential choice.* `EventGridSender` (the `EventGridPublisherClient` construction with
+  `DefaultAzureCredential`, and `SendEventsAsync`) is the one `[ExcludeFromCodeCoverage]` adapter. No unit test can
+  observe it without a real topic, so the claim rests on reading that one file and on a deployed run.
 - *Registry lifecycle events* (connector or agent `registered`/`active`/`retired`, decision 4). These facts have no
   execution, and ADR-E17 does not say what their provenance back-references are (registry id, version, content hash?).
   That is structural, so the build stopped there rather than invent a shape.

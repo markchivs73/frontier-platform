@@ -1,3 +1,4 @@
+using Frontier.Platform.Abstractions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -47,6 +48,16 @@ public sealed class RecordedFactSinkTests
         var thrown = await Assert.ThrowsAsync<TimeoutException>(() => Sink(new RecordingPublisher(failure)).AcceptAsync([EventSamples.StatusFact()], CancellationToken.None));
 
         Assert.Same(failure, thrown);
+    }
+
+    [Fact]
+    public async Task AcceptAsync_MalformedFactInTheBatch_ThrowsBeforePublishingAnything()
+    {
+        var publisher = new RecordingPublisher();
+
+        await Assert.ThrowsAsync<ContractViolationException>(() => Sink(publisher).AcceptAsync([EventSamples.StatusFact(), EventSamples.NodeFact() with { NodeId = null }], CancellationToken.None));
+
+        Assert.Empty(publisher.Batches);
     }
 
     [Fact]

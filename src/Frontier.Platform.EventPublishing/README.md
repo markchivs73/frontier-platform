@@ -5,7 +5,8 @@ events and publishes them to external subscribers.
 
 **Events are derived, never raised.** A workflow progresses and records; this package reads what
 was recorded and publishes events from it. It never takes part in orchestration, and a definition
-never names it. The events are projections of recorded truth: they can be rebuilt and they are
+never names it (the reference allow-list in `EventPublishingDriftGuardTests` admits no DurableTask
+or engine-tier assembly). The events are projections of recorded truth: they can be rebuilt and they are
 never authoritative. Adding a consumer or a channel never touches a definition. **It is optional
 to deploy**: a host that does not call `AddFrontierEventPublishing` runs the bare platform with no
 outbound events.
@@ -25,7 +26,8 @@ Requires a GitHub Packages source with a `read:packages` token — see the
 services.AddFrontierEventPublishing(configuration);
 ```
 
-Only the composition root should call this. It binds the `EventPublishing` section and validates
+Only the composition root should call this (a convention of the consuming solution: this repo has
+no composition root to hold it to). It binds the `EventPublishing` section and validates
 it at start, registers `IRecordedFactSink`, and registers the Event Grid adapter as
 `IPlatformEventPublisher` **unless you registered your own first**.
 
@@ -57,11 +59,13 @@ in shapes this package does not know. So the consumer hosts the change-feed read
 head or as a side-car. It maps each document to `RecordedFact` values and hands each batch to
 `IRecordedFactSink.AcceptAsync`. **Checkpoint the feed only after that call returns.** A throw
 means some event was not published, and offering the batch again is what makes delivery
-at-least-once. The partitions are `/engagementId`, so the change feed keeps each engagement's
+at-least-once. The package cannot enforce this, because it never sees the reader or its lease:
+the rule rests on the consumer's reader. The partitions are `/engagementId`, so the change feed keeps each engagement's
 facts in order.
 
 `RecordedFact.FactId` must be stable across redeliveries, for example the snapshot id plus its
-sequence. The event id is derived from it.
+sequence. The event id is derived from it. This too rests on the consumer's mapping; the package
+only sees one delivery at a time, so it cannot tell a redelivery with a new id from a new fact.
 
 ## The two event classes (ADR-E17 decision 3)
 
@@ -71,7 +75,9 @@ sequence. The event id is derived from it.
   is set. The `frontier.` prefix is reserved for this class.
 - **Business events**: config entries `(workflowId, nodeId, fact) → event name + field
   projection`. A matching `node_fact` yields one event per entry. Its projected fields ride in
-  `facts`, an inline ADR-E2 envelope under the entry's `SchemaRef`. If the recorded output is
+  `facts`, an inline ADR-E2 envelope under the entry's `SchemaRef`. Each field copies **one scalar
+value** (string, number, boolean or null); a path that ends on an object or array is left out, so
+a mapping can never copy a recorded subtree into an event. If the recorded output is
   staged, its `PayloadRef` passes through as `payload_ref`.
 
 ## The contract (ADR-E17 decision 4)
@@ -79,7 +85,10 @@ sequence. The event id is derived from it.
 `PlatformEvent` is a public contract on the canonical profile. It carries `schema_version` and
 provenance back-references: execution, workflow, pinned definition version and hash, node, and
 fact. These trace every event to the signed record. It carries **facts and refs, never content**,
-and a ref grants nothing (ADR-SEC5). The consumer fetches content through the API under its own
+and a ref grants nothing (ADR-SEC5). In code that means: staged bytes are never fetched (drift
+guard 2), and a projection copies only named scalar values, never a recorded object or array
+(`FactProjectionTests.Project_InlinePayloadSubtree_IsNotCopiedIntoTheEvent`). Which scalars are
+named is the mapping author's choice, reviewed like any other configuration. The consumer fetches content through the API under its own
 authorization. Delivery is **at-least-once**, so consumers must be idempotent. `event_id` is
 lowercase hex SHA-256 over the fact id and the event type, so a redelivered event repeats its id
 exactly.
@@ -95,13 +104,15 @@ On Event Grid each event is a CloudEvents 1.0 envelope. Its `id` and `type` are 
    written at all, so the mapping cannot become a second rules engine. Anything conditional
    belongs in the workflow (`DecisionNode`) or in the consumer.
 2. **The publisher never dereferences.** A projection reads only what was recorded: the output's
-   inline payload, or the facts beside its ref. `EventPublishing_ReferencesNoStorageSdk` holds
-   this structurally, because the assembly references no storage SDK and so cannot fetch staged
-   bytes.
+   inline payload, or the facts beside its ref. `EventPublishingDriftGuardTests` holds this
+   structurally: the assembly's references are an allow-list (no storage SDK, no `System.Net.*`,
+   no DurableTask), no type of its own names an HTTP or socket type, and only the Event Grid
+   adapter names an Azure type.
 
 ## Back-pressure
 
 There is no in-library buffer. A slow or failing publisher fails `AcceptAsync`, the feed is not
 checkpointed, and the batch comes again. Retry and dead-lettering towards slow subscribers belong
-to Event Grid, per subscription, behind the endpoint. (*Proposed, run 5: see DECISIONS.md, the
+to Event Grid, per subscription, behind the endpoint: that is the topic's subscription
+configuration, which no code in this package touches or can test. (*Proposed, run 5: see DECISIONS.md, the
 ADR-E17 build addendum.*)

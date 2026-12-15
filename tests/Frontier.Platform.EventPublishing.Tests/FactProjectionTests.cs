@@ -52,6 +52,28 @@ public sealed class FactProjectionTests
         Assert.Null(FactProjection.Resolve(EventSamples.Json("""{"row_count":4812}"""), "row_count.value"));
 
     [Fact]
-    public void Resolve_AnObjectValue_ReturnsItWhole() =>
-        Assert.Equal(JsonValueKind.Object, FactProjection.Resolve(FactProjection.SourceOf(EventSamples.ByRefOutput()), "rejected")!.Value.ValueKind);
+    public void Resolve_AnObjectValue_IsNull_SoNoSubtreeIsCopied() =>
+        Assert.Null(FactProjection.Resolve(FactProjection.SourceOf(EventSamples.ByRefOutput()), "rejected"));
+
+    [Fact]
+    public void Resolve_AnArrayValue_IsNull_SoNoSubtreeIsCopied() =>
+        Assert.Null(FactProjection.Resolve(EventSamples.Json("""{"rows":[{"sku":"A-1"}]}"""), "rows"));
+
+    [Theory]
+    [InlineData("""{"v":"text"}""", JsonValueKind.String)]
+    [InlineData("""{"v":4812}""", JsonValueKind.Number)]
+    [InlineData("""{"v":true}""", JsonValueKind.True)]
+    [InlineData("""{"v":null}""", JsonValueKind.Null)]
+    public void Resolve_AScalarValue_ReturnsIt(string json, JsonValueKind expected) =>
+        Assert.Equal(expected, FactProjection.Resolve(EventSamples.Json(json), "v")!.Value.ValueKind);
+
+    [Fact]
+    public void Project_InlinePayloadSubtree_IsNotCopiedIntoTheEvent()
+    {
+        var fields = new Dictionary<string, string>(StringComparer.Ordinal) { ["rows"] = "rows", ["count"] = "count" };
+
+        var projected = FactProjection.Project(EventSamples.Json("""{"count":2,"rows":[{"sku":"A-1"},{"sku":"B-2"}]}"""), fields);
+
+        Assert.Equal("""{"count":2}""", projected!.Value.GetRawText());
+    }
 }

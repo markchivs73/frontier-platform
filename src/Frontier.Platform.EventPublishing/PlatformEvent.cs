@@ -6,8 +6,9 @@ namespace Frontier.Platform.EventPublishing;
 
 /// <summary>
 /// One outbound platform event (ADR-E17 decision 4): a public contract on the canonical profile,
-/// carrying <b>facts and refs, never content</b>. A business event's projected facts ride in
-/// <see cref="Facts"/> as an inline ADR-E2 envelope under the mapping's declared schema; a staged
+/// carrying <b>facts and refs, never content</b>. A business event's projected facts — named scalar
+/// values, never a recorded object or array — ride in <see cref="Facts"/> as an inline ADR-E2
+/// envelope under the mapping's declared schema; a staged
 /// output rides only as its <see cref="PayloadRef"/>, which the publisher never dereferences.
 /// Delivery is at-least-once, so <see cref="EventId"/> is derived from the recorded fact and the
 /// event type: a redelivered event carries the same id, which is what consumer idempotency keys on.

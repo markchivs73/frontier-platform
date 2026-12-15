@@ -5,8 +5,8 @@ using Frontier.Platform.Workflow.Model;
 namespace Frontier.Platform.EventPublishing;
 
 /// <summary>
-/// The field projection (ADR-E17 decision 3): copies named values out of a recorded output into a
-/// new object under new names. It reads only what was recorded — the inline payload, or the facts
+/// The field projection (ADR-E17 decision 3): copies named scalar values out of a recorded output
+/// into a new object under new names. It reads only what was recorded — the inline payload, or the facts
 /// beside a ref — and never the staged bytes a ref points to (drift guard 2: never dereference).
 /// </summary>
 internal static class FactProjection
@@ -30,7 +30,12 @@ internal static class FactProjection
         return resolved.Count == 0 ? null : Write(resolved);
     }
 
-    /// <summary>Walks <paramref name="path"/>'s dotted property names; <see langword="null"/> when any step is missing or not an object.</summary>
+    /// <summary>
+    /// Walks <paramref name="path"/>'s dotted property names to one scalar value; <see langword="null"/>
+    /// when any step is missing or not an object, or when the path ends on an object or array. A
+    /// projection copies named facts, one value each, never a recorded subtree (ADR-E17 decision 4:
+    /// facts and refs, never content).
+    /// </summary>
     internal static JsonElement? Resolve(JsonElement? source, string path)
     {
         var current = source;
@@ -40,7 +45,7 @@ internal static class FactProjection
             current = current is { ValueKind: JsonValueKind.Object } element && element.TryGetProperty(segment, out var next) ? next : null;
         }
 
-        return current;
+        return current is { ValueKind: not (JsonValueKind.Object or JsonValueKind.Array) } ? current : null;
     }
 
     /// <summary>Writes the resolved fields as one JSON object.</summary>

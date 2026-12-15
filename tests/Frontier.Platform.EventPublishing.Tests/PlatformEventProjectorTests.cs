@@ -1,4 +1,5 @@
 using Frontier.Platform.Abstractions;
+using Frontier.Platform.Workflow.Model;
 
 namespace Frontier.Platform.EventPublishing.Tests;
 
@@ -53,6 +54,26 @@ public sealed class PlatformEventProjectorTests
 
         Assert.Null(platformEvent.PayloadRef);
         Assert.Equal("""{"category":"product_upload"}""", platformEvent.Facts!.Payload!.Value.GetRawText());
+    }
+
+    [Fact]
+    public void Project_MappedGateDecisionFact_YieldsTheApprovalOutcomeEvent()
+    {
+        var mapping = new BusinessEventMapping
+        {
+            WorkflowId = "supplier-onboarding",
+            NodeId = "approve-supplier",
+            Fact = "approved",
+            EventName = "supplier.approved",
+            SchemaRef = "events/supplier-approved/1.0",
+        };
+        mapping.Fields["decided_by_role"] = "role";
+        var gateFact = EventSamples.NodeFact(new TypedPayload { SchemaRef = "schemas/gate-decision/1.0", Payload = EventSamples.Json("""{"decision":"approved","role":"supplier_manager"}""") }) with { NodeId = "approve-supplier", Fact = "approved" };
+
+        var platformEvent = Assert.Single(EventSamples.Projector(EventSamples.Options(false, mapping)).Project(gateFact));
+
+        Assert.Equal(("supplier.approved", PlatformEventClass.Business, "approve-supplier"), (platformEvent.EventType, platformEvent.EventClass, platformEvent.Provenance.NodeId));
+        Assert.Equal("""{"decided_by_role":"supplier_manager"}""", platformEvent.Facts!.Payload!.Value.GetRawText());
     }
 
     [Fact]

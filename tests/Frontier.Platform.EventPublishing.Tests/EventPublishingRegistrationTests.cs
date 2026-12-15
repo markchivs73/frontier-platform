@@ -52,6 +52,35 @@ public sealed class EventPublishingRegistrationTests
     }
 
     [Fact]
+    public void AddFrontierEventPublishing_InvalidMapping_FailsTheStartupValidatorTheHostRunsAtStart()
+    {
+        var settings = Valid();
+        settings["EventPublishing:BusinessEvents:0:SchemaRef"] = "not-a-schema-ref";
+
+        using var provider = new ServiceCollection().AddFrontierEventPublishing(Configuration(settings)).BuildServiceProvider();
+
+        // IStartupValidator is what ValidateOnStart registers and what the generic host invokes in StartAsync.
+        Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
+    }
+
+    [Fact]
+    public void AddFrontierEventPublishing_ValidMapping_PassesTheStartupValidator()
+    {
+        using var provider = new ServiceCollection().AddFrontierEventPublishing(Configuration(Valid())).BuildServiceProvider();
+
+        provider.GetRequiredService<IStartupValidator>().Validate();
+        Assert.Equal("/frontier/test", provider.GetRequiredService<IOptions<EventPublishingOptions>>().Value.EventSource);
+    }
+
+    [Fact]
+    public void AddFrontierEventPublishing_StatusEventsUnset_AreOff()
+    {
+        using var provider = new ServiceCollection().AddFrontierEventPublishing(Configuration(Valid())).BuildServiceProvider();
+
+        Assert.False(provider.GetRequiredService<IOptions<EventPublishingOptions>>().Value.PublishWorkflowStatusEvents);
+    }
+
+    [Fact]
     public void AddFrontierEventPublishing_NullConfiguration_Throws() =>
         Assert.Throws<ArgumentNullException>(() => new ServiceCollection().AddFrontierEventPublishing(null!));
 
