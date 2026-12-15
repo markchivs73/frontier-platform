@@ -1,0 +1,121 @@
+#nullable enable
+Frontier.Platform.EventPublishing.BusinessEventMapping
+Frontier.Platform.EventPublishing.BusinessEventMapping.BusinessEventMapping() -> void
+Frontier.Platform.EventPublishing.BusinessEventMapping.EventName.get -> string!
+Frontier.Platform.EventPublishing.BusinessEventMapping.EventName.init -> void
+Frontier.Platform.EventPublishing.BusinessEventMapping.Fact.get -> string!
+Frontier.Platform.EventPublishing.BusinessEventMapping.Fact.init -> void
+Frontier.Platform.EventPublishing.BusinessEventMapping.Fields.get -> System.Collections.Generic.IDictionary<string!, string!>!
+Frontier.Platform.EventPublishing.BusinessEventMapping.NodeId.get -> string!
+Frontier.Platform.EventPublishing.BusinessEventMapping.NodeId.init -> void
+Frontier.Platform.EventPublishing.BusinessEventMapping.SchemaRef.get -> string!
+Frontier.Platform.EventPublishing.BusinessEventMapping.SchemaRef.init -> void
+Frontier.Platform.EventPublishing.BusinessEventMapping.WorkflowId.get -> string!
+Frontier.Platform.EventPublishing.BusinessEventMapping.WorkflowId.init -> void
+Frontier.Platform.EventPublishing.EventPublishingOptions
+Frontier.Platform.EventPublishing.EventPublishingOptions.BusinessEvents.get -> System.Collections.Generic.IList<Frontier.Platform.EventPublishing.BusinessEventMapping!>!
+Frontier.Platform.EventPublishing.EventPublishingOptions.EventGridTopicEndpoint.get -> string?
+Frontier.Platform.EventPublishing.EventPublishingOptions.EventGridTopicEndpoint.init -> void
+Frontier.Platform.EventPublishing.EventPublishingOptions.EventPublishingOptions() -> void
+Frontier.Platform.EventPublishing.EventPublishingOptions.EventSource.get -> string?
+Frontier.Platform.EventPublishing.EventPublishingOptions.EventSource.init -> void
+Frontier.Platform.EventPublishing.EventPublishingOptions.PublishWorkflowStatusEvents.get -> bool
+Frontier.Platform.EventPublishing.EventPublishingOptions.PublishWorkflowStatusEvents.init -> void
+Frontier.Platform.EventPublishing.EventPublishingServiceCollectionExtensions
+Frontier.Platform.EventPublishing.IPlatformEventPublisher
+Frontier.Platform.EventPublishing.IPlatformEventPublisher.PublishAsync(System.Collections.Generic.IReadOnlyList<Frontier.Platform.EventPublishing.PlatformEvent!>! events, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Frontier.Platform.EventPublishing.IRecordedFactSink
+Frontier.Platform.EventPublishing.IRecordedFactSink.AcceptAsync(System.Collections.Generic.IReadOnlyList<Frontier.Platform.EventPublishing.RecordedFact!>! facts, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Frontier.Platform.EventPublishing.PlatformEvent
+Frontier.Platform.EventPublishing.PlatformEvent.<Clone>$() -> Frontier.Platform.EventPublishing.PlatformEvent!
+Frontier.Platform.EventPublishing.PlatformEvent.EngagementId.get -> string!
+Frontier.Platform.EventPublishing.PlatformEvent.EngagementId.init -> void
+Frontier.Platform.EventPublishing.PlatformEvent.Equals(Frontier.Platform.EventPublishing.PlatformEvent? other) -> bool
+Frontier.Platform.EventPublishing.PlatformEvent.EventClass.get -> Frontier.Platform.EventPublishing.PlatformEventClass!
+Frontier.Platform.EventPublishing.PlatformEvent.EventClass.init -> void
+Frontier.Platform.EventPublishing.PlatformEvent.EventId.get -> string!
+Frontier.Platform.EventPublishing.PlatformEvent.EventId.init -> void
+Frontier.Platform.EventPublishing.PlatformEvent.EventType.get -> string!
+Frontier.Platform.EventPublishing.PlatformEvent.EventType.init -> void
+Frontier.Platform.EventPublishing.PlatformEvent.Facts.get -> Frontier.Platform.Workflow.Model.TypedPayload?
+Frontier.Platform.EventPublishing.PlatformEvent.Facts.init -> void
+Frontier.Platform.EventPublishing.PlatformEvent.OccurredAtUtc.get -> System.DateTime
+Frontier.Platform.EventPublishing.PlatformEvent.OccurredAtUtc.init -> void
+Frontier.Platform.EventPublishing.PlatformEvent.PayloadRef.get -> Frontier.Platform.Workflow.Model.PayloadRef?
+Frontier.Platform.EventPublishing.PlatformEvent.PayloadRef.init -> void
+Frontier.Platform.EventPublishing.PlatformEvent.PlatformEvent() -> void
+Frontier.Platform.EventPublishing.PlatformEvent.Provenance.get -> Frontier.Platform.EventPublishing.PlatformEventProvenance!
+Frontier.Platform.EventPublishing.PlatformEvent.Provenance.init -> void
+Frontier.Platform.EventPublishing.PlatformEvent.SchemaVersion.get -> string!
+Frontier.Platform.EventPublishing.PlatformEvent.SchemaVersion.init -> void
+Frontier.Platform.EventPublishing.PlatformEvent.Status.get -> Frontier.Platform.Abstractions.ExecutionStatus?
+Frontier.Platform.EventPublishing.PlatformEvent.Status.init -> void
+Frontier.Platform.EventPublishing.PlatformEvent.Validate() -> void
+Frontier.Platform.EventPublishing.PlatformEventClass
+Frontier.Platform.EventPublishing.PlatformEventProvenance
+Frontier.Platform.EventPublishing.PlatformEventProvenance.<Clone>$() -> Frontier.Platform.EventPublishing.PlatformEventProvenance!
+Frontier.Platform.EventPublishing.PlatformEventProvenance.DefinitionHash.get -> string!
+Frontier.Platform.EventPublishing.PlatformEventProvenance.DefinitionHash.init -> void
+Frontier.Platform.EventPublishing.PlatformEventProvenance.DefinitionVersion.get -> int
+Frontier.Platform.EventPublishing.PlatformEventProvenance.DefinitionVersion.init -> void
+Frontier.Platform.EventPublishing.PlatformEventProvenance.Equals(Frontier.Platform.EventPublishing.PlatformEventProvenance? other) -> bool
+Frontier.Platform.EventPublishing.PlatformEventProvenance.ExecutionId.get -> string!
+Frontier.Platform.EventPublishing.PlatformEventProvenance.ExecutionId.init -> void
+Frontier.Platform.EventPublishing.PlatformEventProvenance.FactId.get -> string!
+Frontier.Platform.EventPublishing.PlatformEventProvenance.FactId.init -> void
+Frontier.Platform.EventPublishing.PlatformEventProvenance.NodeId.get -> string?
+Frontier.Platform.EventPublishing.PlatformEventProvenance.NodeId.init -> void
+Frontier.Platform.EventPublishing.PlatformEventProvenance.PlatformEventProvenance() -> void
+Frontier.Platform.EventPublishing.PlatformEventProvenance.WorkflowId.get -> string!
+Frontier.Platform.EventPublishing.PlatformEventProvenance.WorkflowId.init -> void
+Frontier.Platform.EventPublishing.RecordedFact
+Frontier.Platform.EventPublishing.RecordedFact.<Clone>$() -> Frontier.Platform.EventPublishing.RecordedFact!
+Frontier.Platform.EventPublishing.RecordedFact.DefinitionHash.get -> string!
+Frontier.Platform.EventPublishing.RecordedFact.DefinitionHash.init -> void
+Frontier.Platform.EventPublishing.RecordedFact.DefinitionVersion.get -> int
+Frontier.Platform.EventPublishing.RecordedFact.DefinitionVersion.init -> void
+Frontier.Platform.EventPublishing.RecordedFact.EngagementId.get -> string!
+Frontier.Platform.EventPublishing.RecordedFact.EngagementId.init -> void
+Frontier.Platform.EventPublishing.RecordedFact.Equals(Frontier.Platform.EventPublishing.RecordedFact? other) -> bool
+Frontier.Platform.EventPublishing.RecordedFact.ExecutionId.get -> string!
+Frontier.Platform.EventPublishing.RecordedFact.ExecutionId.init -> void
+Frontier.Platform.EventPublishing.RecordedFact.Fact.get -> string?
+Frontier.Platform.EventPublishing.RecordedFact.Fact.init -> void
+Frontier.Platform.EventPublishing.RecordedFact.FactId.get -> string!
+Frontier.Platform.EventPublishing.RecordedFact.FactId.init -> void
+Frontier.Platform.EventPublishing.RecordedFact.Kind.get -> Frontier.Platform.EventPublishing.RecordedFactKind!
+Frontier.Platform.EventPublishing.RecordedFact.Kind.init -> void
+Frontier.Platform.EventPublishing.RecordedFact.NodeId.get -> string?
+Frontier.Platform.EventPublishing.RecordedFact.NodeId.init -> void
+Frontier.Platform.EventPublishing.RecordedFact.OccurredAtUtc.get -> System.DateTime
+Frontier.Platform.EventPublishing.RecordedFact.OccurredAtUtc.init -> void
+Frontier.Platform.EventPublishing.RecordedFact.Output.get -> Frontier.Platform.Workflow.Model.TypedPayload?
+Frontier.Platform.EventPublishing.RecordedFact.Output.init -> void
+Frontier.Platform.EventPublishing.RecordedFact.RecordedFact() -> void
+Frontier.Platform.EventPublishing.RecordedFact.Status.get -> Frontier.Platform.Abstractions.ExecutionStatus?
+Frontier.Platform.EventPublishing.RecordedFact.Status.init -> void
+Frontier.Platform.EventPublishing.RecordedFact.Validate() -> void
+Frontier.Platform.EventPublishing.RecordedFact.WorkflowId.get -> string!
+Frontier.Platform.EventPublishing.RecordedFact.WorkflowId.init -> void
+Frontier.Platform.EventPublishing.RecordedFactKind
+const Frontier.Platform.EventPublishing.EventPublishingOptions.SectionName = "EventPublishing" -> string!
+override Frontier.Platform.EventPublishing.PlatformEvent.Equals(object? obj) -> bool
+override Frontier.Platform.EventPublishing.PlatformEvent.GetHashCode() -> int
+override Frontier.Platform.EventPublishing.PlatformEvent.ToString() -> string!
+override Frontier.Platform.EventPublishing.PlatformEventProvenance.Equals(object? obj) -> bool
+override Frontier.Platform.EventPublishing.PlatformEventProvenance.GetHashCode() -> int
+override Frontier.Platform.EventPublishing.PlatformEventProvenance.ToString() -> string!
+override Frontier.Platform.EventPublishing.RecordedFact.Equals(object? obj) -> bool
+override Frontier.Platform.EventPublishing.RecordedFact.GetHashCode() -> int
+override Frontier.Platform.EventPublishing.RecordedFact.ToString() -> string!
+static Frontier.Platform.EventPublishing.EventPublishingServiceCollectionExtensions.AddFrontierEventPublishing(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration! configuration) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Frontier.Platform.EventPublishing.PlatformEvent.operator !=(Frontier.Platform.EventPublishing.PlatformEvent? left, Frontier.Platform.EventPublishing.PlatformEvent? right) -> bool
+static Frontier.Platform.EventPublishing.PlatformEvent.operator ==(Frontier.Platform.EventPublishing.PlatformEvent? left, Frontier.Platform.EventPublishing.PlatformEvent? right) -> bool
+static Frontier.Platform.EventPublishing.PlatformEventProvenance.operator !=(Frontier.Platform.EventPublishing.PlatformEventProvenance? left, Frontier.Platform.EventPublishing.PlatformEventProvenance? right) -> bool
+static Frontier.Platform.EventPublishing.PlatformEventProvenance.operator ==(Frontier.Platform.EventPublishing.PlatformEventProvenance? left, Frontier.Platform.EventPublishing.PlatformEventProvenance? right) -> bool
+static Frontier.Platform.EventPublishing.RecordedFact.operator !=(Frontier.Platform.EventPublishing.RecordedFact? left, Frontier.Platform.EventPublishing.RecordedFact? right) -> bool
+static Frontier.Platform.EventPublishing.RecordedFact.operator ==(Frontier.Platform.EventPublishing.RecordedFact? left, Frontier.Platform.EventPublishing.RecordedFact? right) -> bool
+static readonly Frontier.Platform.EventPublishing.PlatformEventClass.Business -> Frontier.Platform.EventPublishing.PlatformEventClass!
+static readonly Frontier.Platform.EventPublishing.PlatformEventClass.WorkflowStatus -> Frontier.Platform.EventPublishing.PlatformEventClass!
+static readonly Frontier.Platform.EventPublishing.RecordedFactKind.ExecutionStatus -> Frontier.Platform.EventPublishing.RecordedFactKind!
+static readonly Frontier.Platform.EventPublishing.RecordedFactKind.NodeFact -> Frontier.Platform.EventPublishing.RecordedFactKind!

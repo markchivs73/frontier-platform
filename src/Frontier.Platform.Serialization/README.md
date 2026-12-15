@@ -82,9 +82,10 @@ stored bytes have already changed meaning.
 - `JsonCanonicalizer.Hash` is that rule as one call: the upper-case hex SHA-256 of the JCS bytes,
   in the same format as `CanonicalProfile.Hash`. The engine's node input and output hashes use it
   (ADR-PA30, amended 2026-10-24); a capability fingerprinting untyped JSON should too.
-- `TypedPayload` and `PayloadRef` (namespace `Frontier.Platform.Workflow.Model`) are compiled here
-  and forwarded from `Frontier.Platform.Workflow.Model`, so governance libraries can carry the
-  envelope without depending on the engine.
+- `TypedPayload` and `PayloadRef` (namespace `Frontier.Platform.Workflow.Model`) were compiled here
+  from ADR-PA30 until ADR-E17 decision 5 moved them on down to `Frontier.Platform.Abstractions`.
+  This assembly, like `Frontier.Platform.Workflow.Model`, now forwards them there, so a binary
+  built against either still binds and no wire byte changed.
 
 ## Key invariants
 

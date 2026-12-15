@@ -46,6 +46,12 @@
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
   </ItemGroup>
 
+  <!-- Event Grid publisher client (TD-15, ADR-E17): the default IPlatformEventPublisher adapter in
+       Frontier.Platform.EventPublishing. Internal to that library; no Event Grid type is public. -->
+  <ItemGroup>
+    <PackageVersion Include="Azure.Messaging.EventGrid" Version="5.0.0" />
+  </ItemGroup>
+
   <!-- Durable Task abstractions: retry-policy translation in Platform.Resilience -->
   <ItemGroup>
     <PackageVersion Include="Microsoft.DurableTask.Abstractions" Version="1.28.0" />

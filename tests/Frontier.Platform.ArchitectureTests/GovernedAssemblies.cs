@@ -12,6 +12,9 @@ internal static class GovernedAssemblies
     public const string PlatformAbstractionsName = "Frontier.Platform.Abstractions";
     public const string SerializationName = "Frontier.Platform.Serialization";
 
+    /// <summary>The derived-eventing publisher, the tenth governance-tier library (ADR-E17).</summary>
+    public const string EventPublishingName = "Frontier.Platform.EventPublishing";
+
     /// <summary>The workflow definition/execution model, which arrived at ADR-PA3.</summary>
     public const string WorkflowModelName = "Frontier.Platform.Workflow.Model";
 
@@ -27,6 +30,7 @@ internal static class GovernedAssemblies
         "Frontier.Platform.Audit",
         "Frontier.Platform.ContextAssembly",
         "Frontier.Platform.Contracts",
+        EventPublishingName,
         "Frontier.Platform.Guardrails",
         "Frontier.Platform.Hitl",
         "Frontier.Platform.ModelRoleConfig",

@@ -1,10 +1,11 @@
 # Status — Frontier Platform (reusable .NET packages)
 
-**Updated:** 2026-10-23
+**Updated:** 2026-12-15 (S13.8a branch only; the rest of this note is as of 2026-10-23)
 **State:** active
 **One-liner:** Twelve lockstep NuGet packages at v0.38.0 (tagged 2026-10-23, the first release through the new gate); v0.36.0 and v0.37.0 shipped this week for frontier-workflow's S13.119 and S13.120, and that consumer is on 0.37.0, which v0.38.0 does not change.
 
 ## Where it is
+- 2026-12-15 (overnight run 5): branch `feature/S13.8a-event-publishing`, committed and not pushed, builds the ADR-E17 publisher. It promotes `TypedPayload`/`PayloadRef` into Abstractions, forwarded from Serialization and Workflow.Model with byte-identical goldens, and adds `Frontier.Platform.EventPublishing`, the fourteenth package (ADR-PA56). The gate-notify and back-pressure levers, and six smaller choices, are *Proposed (run 5) — pending Mark*. Registry lifecycle events, mapping staleness and Event Grid request chunking remain open.
 - `main` @ d4a2d58 = v0.38.0: 68 PRs, all merged, none open. v0.38.0 (#68) is the v0.37.0 code with the public API shipped (3,538 entries moved into the Shipped files), so no consumer bump is owed. v0.36.0 (#64, `hitl!:`) added `IApprovalStore.DecideAsync` with `ApprovalDecisionResult`/`ApprovalDecisionTransition` (one ETag-guarded `pending|escalated → decided` write), the visit-bound stale-decision guard in `GraphOrchestratorSteps.DecideAsync`, and the source break `ITestRunExecutor.RaiseGateDecisionAsync(executionId, engagementId, …)` — ADR-PA17 amended. v0.37.0 (#65) added `ExecutionSnapshot.failure_detail` (`ExecutionFailureDetail`, built by `FailureDetailSummary`: message only, redacted, bounded to 512) — ADR-PA26 amended, additive.
 - Consumer adoption is current: frontier-workflow `FrontierPlatformVersion` is 0.37.0 (#360). Its docs still lag two platform ADRs: doc 12 does not mention `pin_model_roles` (ADR-PA29) and doc 20 still carries `base_version` (dropped by ADR-PA34); doc 05 has the ES256 wording (ADR-PA33).
 - Release routine (#67, in force since v0.38.0): a release is a `release: Ship vX.Y.Z` PR that runs `python3 tools/ship-public-api.py` (Unshipped → Shipped, every package), then an annotated tag on its merge commit; `publish-packages.yml` refuses any other tag before building and creates the GitHub Release with generated notes after the push. v0.38.0's run passed both gate steps and created the first release. Shipping at every tag is what arms RS0017 for the Workflow packages, whose Shipped files had been empty since they were added.
@@ -25,6 +26,8 @@
 - None in this repo.
 
 ## Next actions
+- [15m] Review ADR-PA56's eight *Proposed (run 5)* items with Mark and freeze or flip each one. Done = each says Decided or is replaced.
+- [15m] After the S13.8a PR merges and is released, bump the consumer's `FrontierPlatformVersion`. The bump needs no source change, because the forwards keep every `using Frontier.Platform.Workflow.Model;` compiling.
 - [15m] Fix the stale package count in one `docs:` PR: `docs/DECISIONS.md` lines 15 and 498 still say "all nine"; README and the git-workflow skill say twelve. Done = `grep -n "all nine" docs/DECISIONS.md` finds nothing.
 - [15m] Prune the 65 merged remote branches after Mark OKs it: confirm each is a merged PR head with `gh api 'repos/markchivs73/frontier-platform/pulls?state=closed&per_page=100' --paginate` (`merged_at` set, `head.ref`), then `git push origin --delete <branch>`.
 - [15m] (Mac only) Local tidy: `git branch --merged main` lists nothing because PRs are squash-merged, so delete the local tracking branches by name once their remotes are pruned; check `pr39` against #39 first; `git worktree prune` before removing `.worktrees/`.

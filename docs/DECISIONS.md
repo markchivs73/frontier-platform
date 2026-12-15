@@ -4204,6 +4204,84 @@ deploy its verifying processes no later than its writing ones (or all at once).
 `ConsolidateAuditActivity` output shapes each grow by one optional member. New goldens
 `execution_snapshot_contract_budgets_version.json` and `signed_audit_record_contract_budgets_version.json`.
 
+## ADR-PA56 — the ADR-E17 build: the envelope enters the kernel, and EventPublishing is the tenth governance library
+
+Consumer task S13.8a, built 2026-12-15 (overnight run 5; Mark asked for E17 that night). The design is frozen in
+the consumer's DESIGN-DECISIONS.md as **ADR-E17** with **TD-15** (Event Grid behind a consumer-owned port), and this
+entry records only how the build carries it out. Items marked *Proposed (run 5) — pending Mark* are choices ADR-E17
+left to the build or did not specify; they are built, but **not frozen**.
+
+**Decided (ADR-E17, frozen 2026-08-14).**
+1. *Kernel promotion (decision 5).* `TypedPayload` and `PayloadRef` are compiled into `Frontier.Platform.Abstractions`.
+   They keep their full names (namespace `Frontier.Platform.Workflow.Model`), because a type forward requires an
+   unchanged name. `Frontier.Platform.Serialization`, where ADR-PA30 put them, and `Frontier.Platform.Workflow.Model`
+   both `[TypeForwardedTo]` the kernel, so binaries built against v0.61.0 still bind, and source still compiles because
+   both assemblies reference the kernel transitively. Nothing on the wire changes: the two golden files are copied
+   byte-identical into the Abstractions suite (`EnvelopePromotionTests`), and the Workflow.Model goldens they came from
+   pass unchanged. The kernel stays dependency-free (ADR-PA1), because the types need only `System.Text.Json`, which the
+   shared framework carries, and `PlatformAbstractions_HasNoFrontierOrThirdPartyDependencies` still passes. The
+   PublicAPI entries move with the analyzer's convention. In Abstractions they are new Unshipped entries. In
+   Serialization and Model the old lines carry `*REMOVED*` markers, and the new lines carry the
+   `(forwarded, contained in Frontier.Platform.Abstractions)` suffix.
+2. *`Frontier.Platform.EventPublishing` (decisions 1–4).* This is a governance-tier library: it references only
+   Abstractions and Serialization among platform libraries, plus Azure.Messaging.EventGrid and Azure.Identity. It holds
+   the two event classes, `PlatformEvent` (with `schema_version`, provenance back-refs, and facts and refs but never
+   content), `IPlatformEventPublisher`, the default Event Grid adapter, and validated mapping options. The drift guards
+   are structural:
+   - *Renames and projections only.* The options validator accepts only names and dotted property paths, so no
+     condition can be written.
+   - *Never dereference.* `EventPublishing_ReferencesNoStorageSdk` fails if the assembly ever references a storage SDK.
+   The adapter's decisions are unit-tested over an internal `IEventGridSender` fake. The SDK call is the only excluded
+   glue, and no test calls Azure.
+
+**Proposed (run 5) — pending Mark.**
+1. *Gate-notify refactor (lever left by ADR-E17).* **Not refactored.** `RequestApprovalActivity` and
+   `EscalateApprovalActivity` stay as they are. Approval outcomes can reach external subscribers as derived events from
+   the recorded gate facts, like any other fact. Whether HITL delivery moves onto the notification-connector seam is
+   decided with the consumer's S13.55 (approver reach), whose brief already leaves its transport open on this build.
+   *Alternative:* move both activities onto a notification-connector port now, so all outbound delivery shares one
+   mechanism.
+2. *Back-pressure (lever left by ADR-E17, operational, behind the endpoint per the ADR-CR1 precedent).* **No
+   in-library buffer.** `IRecordedFactSink.AcceptAsync` publishes each change-feed batch as one batch and throws when
+   the publisher does. The consumer checkpoints only after it returns, so a slow topic stalls the feed lease, and that
+   stall is the back-pressure. Slow subscribers are Event Grid's problem, through per-subscription retry and
+   dead-lettering. *Alternative:* a bounded in-process queue with a drop or spill policy, which adds state the platform
+   would then have to make durable.
+3. *The change-feed seam (decision 1 says what is consumed, not who hosts the reader).* **The consumer hosts the
+   reader.** It owns the containers and document shapes, so it maps documents to the in-memory `RecordedFact` and
+   calls `IRecordedFactSink`. The platform neither reads the consumer's containers nor learns their shapes.
+   *Alternative:* a platform-hosted Cosmos change-feed processor behind a document-mapping port.
+4. *Event naming.* A status event is `frontier.execution.{status wire name}`. The `frontier.` prefix is reserved for
+   that class, and a business event name may not use it. *Alternative:* a single `frontier.execution.status_changed`
+   type with the status only in the data, which is harder to filter in an Event Grid subscription.
+5. *A business event's schema.* Each mapping entry must declare a `SchemaRef` (`{namespace}/{name}/{major}.{minor}`)
+   naming its facts' shape, because an event is a public contract. The projected facts ride as an inline `TypedPayload`
+   under it, so K4's typed-surface rule (`UntypedPayloadTests`) needs no new allow-list entry. *Alternative:* derive
+   `events/{event name}/1.0` and drop the setting.
+6. *The projection source and gaps.* A projection reads the output's inline `payload`, or else the `facts` beside its
+   ref. A path that resolves to nothing is left out, not failed. Fields are written in ordinal order, so the bytes never
+   depend on configuration order. *Alternative:* fail the fact when a mapped path is missing, which would stall the
+   feed on one bad output.
+7. *Defaults and malformed input.* Status events are **off** unless `PublishWorkflowStatusEvents` is set. A malformed
+   `RecordedFact` throws `ContractViolationException`, a permanent failure, and the feed stalls until the consumer's
+   mapping is fixed. *Alternative:* skip it and log it, which loses the fact silently.
+8. *Event identity.* `event_id` is lowercase hex SHA-256 over `{fact_id}\n{event_type}`, so redelivery repeats the id,
+   which consumer idempotency needs. A fact mapped to two event names yields two ids.
+
+**Not built in this PR (recorded, not dropped).**
+- *Registry lifecycle events* (connector or agent `registered`/`active`/`retired`, decision 4). These facts have no
+  execution, and ADR-E17 does not say what their provenance back-references are (registry id, version, content hash?).
+  That is structural, so the build stopped there rather than invent a shape.
+- *Staleness checking of the mapping against published definitions* (the E17 record's "staleness-checked against
+  definitions"). It needs a definitions source port, and that port is not designed.
+- *Request-size chunking in the Event Grid adapter.* Event Grid caps a publish request at 1 MB, and the adapter sends
+  each batch whole. A change-feed batch of small events fits today.
+- *The consumer half.* That covers the swap to the promoted types, the change-feed reader, wiring, and doc updates. It
+  waits for the release that ships this, and is out of scope for this repo.
+
+Release: **minor, additive**. A new package (the fourteenth); two types move assembly with forwards, unchanged names and
+unchanged bytes; no member is removed. CI's package count and the smoke consumer now expect fourteen.
+
 ## Consumer S13.328 (a2) — a lost compensation is contained, not repaired (2026-11-25 run 3; triage 2026-11-24, accepted block)
 
 `MappingGovernanceService` and `RoleDefinitionGovernanceService` called `IMappingDecisionRecorder.RecordCompensationAsync` unguarded, at eight places. Four of them were `catch { compensate; throw; }` and four were lost races that retry. A recorder whose compensation threw therefore replaced the store's failure, or aborted the retry. The consumer's own recorder already contained the failure (consumer S13.326), but the port did not require it.

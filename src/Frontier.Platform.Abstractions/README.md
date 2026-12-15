@@ -74,6 +74,16 @@ There is no `AddFrontier…()` call: this package is types only, with nothing to
 `HitlDecision` (with its optional `DecisionAuthority`/`DecisionScope`, ADR-PA53), `ResolvedModelSummary`. These live here because more than one platform library
 needs them; a type used by only one library belongs in that library.
 
+**The ADR-E2 envelope**
+
+`TypedPayload` and `PayloadRef` (namespace `Frontier.Platform.Workflow.Model`, unchanged) — the
+platform's one generic carriage for capability data, inline or by staged reference. Compiled here
+since ADR-E17 decision 5 (the kernel promotion), when `Frontier.Platform.EventPublishing` became a
+platform consumer outside the engine and audit tiers. They were in Serialization (ADR-PA30) and
+Workflow.Model before that; both assemblies forward them here, so nothing compiled against an older
+package breaks and no stored byte changes (the golden files are byte-identical copies). They depend
+only on `System.Text.Json`, which the shared framework carries, so the kernel stays dependency-free.
+
 **The contract port**
 
 `ContractSnapshot` and `ContractRule` — a registry contract as it is pinned — and, since v0.45.0,
