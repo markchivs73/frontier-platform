@@ -98,9 +98,9 @@ exactly that.
   as ADR-E8 requires of every machine action. That is a convention the consumer's writer keeps:
   `Validate()` cannot check it, because a human principal id has no fixed format.
 - `TypedPayload` and `PayloadRef` — a payload travels inline or by reference, so large
-  outputs never inflate orchestration state. Since ADR-PA30 both types are compiled into
-  `Frontier.Platform.Serialization` (same namespace) and forwarded from this assembly, so the
-  governance tier can carry the envelope; nothing a consumer writes changes.
+  outputs never inflate orchestration state. Since ADR-E17 decision 5 both types are compiled into
+  `Frontier.Platform.Abstractions` (same namespace; ADR-PA30 had put them in Serialization) and
+  forwarded from this assembly, so every tier can carry the envelope; nothing a consumer writes changes.
 - `StepCompletion`, `ExternalEvent`, `WorkItem` — the units a run advances through. A
   `WorkItem` carries external input across the durable history boundary, so its content is a
   validated `TypedPayload` envelope rather than an untyped blob.

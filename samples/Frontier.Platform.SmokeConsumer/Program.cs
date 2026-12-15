@@ -2,6 +2,7 @@ using Frontier.Platform.Abstractions;
 using Frontier.Platform.Audit;
 using Frontier.Platform.ContextAssembly;
 using Frontier.Platform.Contracts;
+using Frontier.Platform.EventPublishing;
 using Frontier.Platform.Guardrails;
 using Frontier.Platform.Hitl;
 using Frontier.Platform.ModelRoleConfig;
@@ -318,5 +319,48 @@ if (!System.Text.Encoding.UTF8.GetString(CanonicalProfile.SerializeCanonical(ter
 }
 
 Console.WriteLine("  run outcomes    : terminated close input + failure/termination records reachable");
+
+// 13. Derived eventing (ADR-E17). The ADR-E2 envelope now lives in the kernel (decision 5) and the
+//     tenth governance library projects recorded facts into events through a port the consumer may
+//     replace. The consumer's publisher is registered first, so no Azure credential is ever built.
+if (typeof(TypedPayload).Assembly.GetName().Name != "Frontier.Platform.Abstractions")
+{
+    throw new InvalidOperationException($"TypedPayload should be compiled into the kernel, but lives in {typeof(TypedPayload).Assembly.GetName().Name}.");
+}
+
+var eventConfiguration = new ConfigurationBuilder()
+    .AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        ["EventPublishing:PublishWorkflowStatusEvents"] = "true",
+        ["EventPublishing:EventGridTopicEndpoint"] = "https://frontier-smoke.westeurope-1.eventgrid.azure.net/api/events",
+        ["EventPublishing:EventSource"] = "/frontier/smoke",
+    })
+    .Build();
+var smokePublisher = new SmokeEventPublisher();
+using var eventProvider = new ServiceCollection()
+    .AddSingleton(typeof(Microsoft.Extensions.Logging.ILogger<>), typeof(Microsoft.Extensions.Logging.Abstractions.NullLogger<>))
+    .AddSingleton<IPlatformEventPublisher>(smokePublisher)
+    .AddFrontierEventPublishing(eventConfiguration)
+    .BuildServiceProvider();
+await eventProvider.GetRequiredService<IRecordedFactSink>().AcceptAsync(
+    [new RecordedFact
+    {
+        FactId = "smoke-fact-1",
+        Kind = RecordedFactKind.ExecutionStatus,
+        EngagementId = "eng-smoke-001",
+        OccurredAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+        ExecutionId = "run-smoke-001",
+        WorkflowId = "wf-smoke",
+        DefinitionVersion = 1,
+        DefinitionHash = "sha256:smoke",
+        Status = ExecutionStatus.Completed,
+    }],
+    CancellationToken.None);
+if (smokePublisher.Published is not [{ EventType: "frontier.execution.completed" }])
+{
+    throw new InvalidOperationException("The recorded completion did not publish exactly one frontier.execution.completed event.");
+}
+
+Console.WriteLine($"  event publishing: {smokePublisher.Published[0].EventType} through a consumer-supplied publisher; envelope in the kernel");
 Console.WriteLine();
-Console.WriteLine("PASS - all thirteen packages restored, loaded and registered.");
+Console.WriteLine("PASS - all fourteen packages restored, loaded and registered.");
