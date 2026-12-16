@@ -22,7 +22,7 @@ internal sealed record FactTriage(IReadOnlyList<PlatformEvent> Events, IReadOnly
                 continue;
             }
 
-            events.AddRange(projector.Project(fact));
+            events.AddRange(projector.ProjectWellFormed(fact));
         }
 
         return new FactTriage(events, rejected);

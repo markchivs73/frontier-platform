@@ -32,7 +32,15 @@ internal sealed class PlatformEventProjector
     public IReadOnlyList<PlatformEvent> Project(RecordedFact fact)
     {
         fact.Validate();
+        return ProjectWellFormed(fact);
+    }
 
+    /// <summary>
+    /// The events an already-validated <paramref name="fact"/> yields. The caller owns validation:
+    /// <see cref="FactTriage"/> checks each fact once and passes only the well-formed ones here.
+    /// </summary>
+    internal IReadOnlyList<PlatformEvent> ProjectWellFormed(RecordedFact fact)
+    {
         if (fact.Kind == RecordedFactKind.ExecutionStatus)
         {
             return publishStatusEvents ? [StatusEvent(fact)] : [];

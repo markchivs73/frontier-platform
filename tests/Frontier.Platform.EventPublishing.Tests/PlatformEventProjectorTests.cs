@@ -143,4 +143,23 @@ public sealed class PlatformEventProjectorTests
     [InlineData("retired", "frontier.registry.retired")]
     public void Project_EachRegistryTransition_NamesItsEventType(string transition, string eventType) =>
         Assert.Equal(eventType, Assert.Single(EventSamples.Projector(EventSamples.Options()).Project(EventSamples.RegistryFact() with { Transition = RegistryTransition.FromName(transition) })).EventType);
+
+    [Fact]
+    public void Project_RegistryFactActedOnBySystem_IsAcceptedAndCarriesTheSystemActor()
+    {
+        var platformEvent = Assert.Single(EventSamples.Projector(EventSamples.Options()).Project(EventSamples.RegistryFact() with { ActedBy = "system:registry-sync" }));
+
+        Assert.Equal("system:registry-sync", platformEvent.Provenance.ActedBy);
+        platformEvent.Validate();
+    }
+
+    [Fact]
+    public void ProjectWellFormed_ValidatedFact_YieldsTheSameEventsAsProject()
+    {
+        var projector = EventSamples.Projector(EventSamples.Options());
+
+        Assert.Equal(
+            Serialization.CanonicalProfile.SerializeCanonical(Assert.Single(projector.Project(EventSamples.RegistryFact()))),
+            Serialization.CanonicalProfile.SerializeCanonical(Assert.Single(projector.ProjectWellFormed(EventSamples.RegistryFact()))));
+    }
 }

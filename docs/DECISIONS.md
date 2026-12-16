@@ -4301,12 +4301,14 @@ Mark* are choices that follow-up had to make; they are built, but **not frozen**
   waits for the release that ships this, and is out of scope for this repo.
 
 Release: **minor, additive**. A new package (the fourteenth); two types move assembly with forwards, unchanged names and
+unchanged bytes; no member is removed. CI's package count and the smoke consumer now expect fourteen.
 
 ### The 2026-12-16 follow-up (consumer S13.8a, overnight run 6; still unreleased, so every change below is to Unshipped surface)
 
 **B3 — Decided (Mark, 2026-12-16): a malformed `RecordedFact` no longer throws and stalls the feed.** It is skipped
 and reported through a dead-letter seam, and logged; transient publisher faults still throw, so the consumer does not
-checkpoint. Built as: `RecordedFactSink` validates each fact once (`FactTriage`), projects the well-formed ones, logs
+checkpoint. Built as: `RecordedFactSink` validates each fact once (`FactTriage`, which projects the well-formed ones
+through `PlatformEventProjector.ProjectWellFormed`, the projection without a second validation), logs
 each malformed one at Warning with its fact id, kind and violations (no content: the violations name fields, never
 values), and hands it with its violations to the new consumer-owned port `IRecordedFactDeadLetter`. The rest of the
 batch is published as one batch. Tests: `RecordedFactSinkTests.AcceptAsync_MalformedFactInTheBatch_IsSkippedAndTheRestPublish`,
@@ -4371,15 +4373,17 @@ byte-identical. Tests: `PlatformEventProjectorTests.Project_RegistryFact_PassesT
   the decided provenance does not include it. *Alternative:* carry the kind, so a subscriber can filter connectors from
   agents by type.
 - *`acted_by` is a non-empty string*; a `system:*` actor is not refused, because ADR-E8 counts a recorded system
-  origin as attribution. *Alternative:* refuse `system:` here, if "acting human" is meant literally.
+  origin as attribution (`PlatformEventProjectorTests.Project_RegistryFactActedOnBySystem_IsAcceptedAndCarriesTheSystemActor`). *Alternative:* refuse `system:` here, if "acting human" is meant literally.
 - *`record_version` is a string* (the consumer's registry versions are strings such as `1.0`).
+- *No transition ordering is checked here.* `registered → active → retired` is the consumer registry's lifecycle; this
+  library is a stateless projection of one fact at a time and holds no prior state to compare against, so it passes
+  through whatever transition the record carries. The order rests on the consumer's registry state machine.
 - *Off by default*, behind a new `PublishRegistryLifecycleEvents` switch, like the status class.
 - *CloudEvents subject* `registry/{record id}/versions/{version}`
   (`EventGridPublisherTests.Subject_RegistryEvent_NamesTheRecordVersionNotAnExecution`).
 
 Still not built: mapping staleness checking and Event Grid request chunking, as above. The smoke consumer now
 registers its own `IRecordedFactDeadLetter` and proves a malformed fact is dead-lettered, not thrown.
-unchanged bytes; no member is removed. CI's package count and the smoke consumer now expect fourteen.
 
 ## Consumer S13.328 (a2) — a lost compensation is contained, not repaired (2026-11-25 run 3; triage 2026-11-24, accepted block)
 
