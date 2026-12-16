@@ -44,6 +44,7 @@ public sealed class EscalateApprovalActivityTests
         var result = await Activity(store, routes).RunAsync(FakeTaskActivityContext.ForEscalateApproval(), pending);
 
         Assert.Same(pending, routes.AskedFor.Single());
+        Assert.Equal(["workflow-admin"], store.Escalations.Single().ToRoles);
         Assert.Equal(["workflow-admin"], result.EscalatedToRoles!);
         Assert.Equal(HitlFixtures.EscalatedAtUtc, result.EscalatedAtUtc);
         Assert.Equal(DateTimeKind.Utc, result.EscalatedAtUtc!.Value.Kind);
@@ -132,7 +133,36 @@ public sealed class EscalateApprovalActivityTests
         Assert.Equal(1, store.Upserts);
     }
 
-    private static EscalateApprovalActivity Activity(FakeApprovalStore store, RecordingRoute? routes = null, FixedTime? clock = null) =>
+    /// <summary>S13.245 proposal (d): a resolver that throws fails the activity before anything is written, so the <c>storage</c> profile's retry re-asks it.</summary>
+    [Fact]
+    public async Task RunAsync_ResolverThrows_FailsWithoutEscalating()
+    {
+        var store = new FakeApprovalStore();
+        var pending = HitlFixtures.PendingRequest();
+        store.Seed(pending);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Activity(store, new ThrowingRoute()).RunAsync(FakeTaskActivityContext.ForEscalateApproval(), pending));
+
+        Assert.Empty(store.Escalations);
+        Assert.Same(pending, store.UpsertedRequest);
+        Assert.Equal(0, store.Upserts);
+    }
+
+    /// <summary>The port's "never null" contract: a resolver that answers null fails the activity rather than escalating with an unknown route.</summary>
+    [Fact]
+    public async Task RunAsync_ResolverAnswersNull_FailsWithoutEscalating()
+    {
+        var store = new FakeApprovalStore();
+        var pending = HitlFixtures.PendingRequest();
+        store.Seed(pending);
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() => Activity(store, new RecordingRoute(null!)).RunAsync(FakeTaskActivityContext.ForEscalateApproval(), pending));
+
+        Assert.Empty(store.Escalations);
+        Assert.Same(pending, store.UpsertedRequest);
+    }
+
+    private static EscalateApprovalActivity Activity(FakeApprovalStore store, IEscalationRouteResolver? routes = null, FixedTime? clock = null) =>
         new(store, routes ?? new RecordingRoute([]), clock ?? new FixedTime(HitlFixtures.EscalatedAtUtc));
 
     /// <summary>An <see cref="IEscalationRouteResolver"/> answering fixed roles and recording what it was asked for.</summary>
@@ -145,6 +175,13 @@ public sealed class EscalateApprovalActivityTests
             AskedFor.Add(request);
             return Task.FromResult(roles);
         }
+    }
+
+    /// <summary>An <see cref="IEscalationRouteResolver"/> whose configuration cannot be read.</summary>
+    private sealed class ThrowingRoute : IEscalationRouteResolver
+    {
+        public Task<IReadOnlyList<string>> ResolveAsync(ApprovalRequest request, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("The escalation route configuration could not be read.");
     }
 
     /// <summary>A <see cref="TimeProvider"/> whose now is set by the test.</summary>

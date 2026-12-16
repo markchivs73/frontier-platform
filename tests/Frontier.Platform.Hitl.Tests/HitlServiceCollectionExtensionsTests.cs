@@ -57,6 +57,19 @@ public sealed class HitlServiceCollectionExtensionsTests
         Assert.Same(consumers, provider.GetRequiredService<IEscalationRouteResolver>());
     }
 
+    [Fact]
+    public void AddFrontierHitl_ResolverRegisteredAfterTheCall_TheConsumersResolverWins()
+    {
+        var services = new ServiceCollection();
+        var consumers = new FixedRoute();
+
+        services.AddFrontierHitl(BuildConfiguration(new Dictionary<string, string?> { ["Cosmos:Key"] = EmulatorKey }));
+        services.AddSingleton<IEscalationRouteResolver>(consumers);
+        using var provider = services.BuildServiceProvider();
+
+        Assert.Same(consumers, provider.GetRequiredService<IEscalationRouteResolver>());
+    }
+
     [Theory]
     [InlineData("https://frontier.documents.azure.com:443", false)]
     [InlineData("https://localhost:8081", true)]
