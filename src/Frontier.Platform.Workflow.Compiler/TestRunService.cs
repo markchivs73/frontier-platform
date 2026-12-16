@@ -386,6 +386,6 @@ public sealed class TestRunService : ITestRunService
 
 /// <summary>The draft a sandbox run started from: its revision and its definition hash (S13.316).</summary>
 /// <param name="DraftRevision">The draft revision the run started from.</param>
-/// <param name="DefinitionHash">The draft definition's hash, as publish computes it.</param>
+/// <param name="DefinitionHash">The stored draft definition's hash, before contract embedding (ADR-PA57).</param>
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage(Justification = "Immutable record with compiler-generated equality")]
 internal sealed record StartedDraft(string DraftRevision, string DefinitionHash);

@@ -157,7 +157,8 @@ contracts embeds nothing.
 ## Approval needs a passing test run
 
 Every sandbox run records `definitionHash` on its `TestRunDocument`: the hash of the draft it
-started from, computed by `IDefinitionCompiler.ComputeDefinitionHash` as publish computes it.
+started from, computed by `IDefinitionCompiler.ComputeDefinitionHash` over the stored draft, before
+contract embedding and the version stamp (so it never equals the published hash; ADR-PA57).
 `ApproveAsync` refuses a revision that has no passing run with `PublishEvidenceMissingException`,
 an `InvalidOperationException` naming the proposal and the hash a run had to carry. Nothing is
 written. A run passes when its status is `completed` and it succeeded, in either gate mode, and it

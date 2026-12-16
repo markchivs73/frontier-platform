@@ -159,7 +159,7 @@ public sealed class TestRunServiceTests
         _executor.Verify(e => e.StartAsync(It.IsAny<string>(), It.Is<WorkflowDefinition>(d => d.Contracts == pinned), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    /// <summary>S13.316: the run records the hash of the draft it started from, as publish computes it.</summary>
+    /// <summary>S13.316: the run records the hash of the stored draft it started from.</summary>
     [Fact]
     public async Task StartAsync_StampsTheDraftsDefinitionHashOnTheRunDocument()
     {
