@@ -17,8 +17,22 @@ and audit signing.
 - **Omit null** — never emit nulls (ADR-C1)
 - `[JsonPropertyOrder]` on **every** property of **every** contract — explicit, gapless from 0,
   never reordered after a version ships
-- snake_case wire names; ISO-8601 UTC with milliseconds for dates; decimals as strings with
-  declared scale; enums as strings; invariant culture
+- ISO-8601 UTC with milliseconds for dates; decimals as strings with declared scale; enums as
+  strings; invariant culture
+- **The profile applies no naming policy** (`PropertyNamingPolicy = null`, pinned by
+  `CanonicalProfileTests.Options_OmitsNullAndUsesStrictNumberHandling`). snake_case wire names
+  come only from each property's `[JsonPropertyName]`, or from a CLR name (a positional
+  parameter, say) that is already snake_case. A property without one goes to stored bytes,
+  hashes and signatures PascalCase. Do not "fix" this by adding a policy: that would rename every
+  attribute-free member in every consumer and rewrite the meaning of stored bytes downstream.
+- Nothing in this repo checks wire names broadly; each contract's golden file and any
+  per-document test (e.g. `MappingProposalDocumentTests.EveryStoredKeyIsSnakeCase`) pin its own
+  names. The consumer's architecture suite has the wide guard: `WireNameRulesTests` reads the
+  **effective** name of every property the profile writes
+  (`CanonicalProfile.Options.GetTypeInfo(t).Properties`, not the attributes) for every type its
+  `SerializedContracts.Types()` finds, and fails any name not matching `^[a-z][a-z0-9_]*$`, and any
+  `DateTimeOffset` member. *(S13.314: this list used to say the profile gives snake_case wire
+  names; consumer contracts shipped PascalCase on that reading.)*
 - Contract types are `sealed record` POCOs in `Frontier.Platform.Abstractions` (zero
   dependencies). Converters live in `Frontier.Platform.Serialization`. **Never put
   serialization logic in Abstractions.**
@@ -27,9 +41,11 @@ and audit signing.
 
 1. Implement `IVersionedContract` with `SchemaVersion` (property order 0) and `Validate()`.
 2. Every property gets an explicit `[JsonPropertyOrder]`.
-3. Add a round-trip test, a **byte-stability test** (same object → identical bytes across runs
+3. Every property gets a snake_case `[JsonPropertyName]`, including `SchemaVersion` as
+   `schema_version`. The profile will not supply it.
+4. Add a round-trip test, a **byte-stability test** (same object → identical bytes across runs
    and cultures), and a committed golden-file fixture of the canonical bytes.
-4. Golden files are append-only history. A changed golden file on an existing version means you
+5. Golden files are append-only history. A changed golden file on an existing version means you
    broke compatibility — stop.
 
 ## Authoring a converter
