@@ -4338,6 +4338,22 @@ reversed by Mark on 2026-11-07.
   selector for A5's display and swaps its binding to the hash after the bump. *Alternative:* make the rule public
   so the consumer reuses it, adding public surface.
 
+*Agreed with Fable (run 6), pending Mark's sight:*
+- *The ADR number is provisional.* This ADR keeps PA57 for now; run 6's S13.245 platform branch also takes PA57,
+  so whichever of the two merges second renumbers to the next free number at rebase time, before its PR merges;
+  an ADR number is a label, not architecture or a wire contract, so renumbering reverses nothing. If this branch
+  renumbers, the references are this heading, `PublishEvidenceMissingException.cs`, `PublishTestRunEvidence.cs`,
+  `DefinitionLifecycleService.cs` (the `RequirePassingTestRunAsync` comment), `Storage/DefinitionStorageContracts.cs`
+  (two places) and `README.md`; a grep for `PA57` under `src` and `docs` after the rebase is the check.
+- *The gate is its own step, not inside `LoadApprovableAsync`.* The order is `LoadApprovableAsync` (proposal in
+  review, distinct approver, draft revision, report exists), then `RequirePassingTestRunAsync`, then re-validation,
+  embedding, the conversation drop and the publish; that keeps the gate among the preconditions and before any
+  write, as "beside the distinct-approver and revision checks" intends. `LoadApprovableAsync` holds the guards that
+  need no reads beyond loading, and folding a run listing and hash into it would break the method-length bar; a
+  wrong approver or stale revision is still reported before missing evidence, as the consumer does.
+- The hashed form above (stored draft, before embedding and the version stamp, against the consumer entry's "the
+  same form publish hashes") is not settled by these rulings and stays pending Mark.
+
 **Surface.** One new public type (`PublishEvidenceMissingException`) and one new optional member
 (`TestRunDocument.DefinitionHash`). No interface member changes. Behaviour change: `ApproveAsync` now refuses
 without a passing run, so a caller that approves without running the sandbox first (tests, seed scripts) must
