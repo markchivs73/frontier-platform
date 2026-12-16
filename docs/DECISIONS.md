@@ -4208,8 +4208,11 @@ deploy its verifying processes no later than its writing ones (or all at once).
 
 Consumer task S13.8a, built 2026-12-15 (overnight run 5; Mark asked for E17 that night). The design is frozen in
 the consumer's DESIGN-DECISIONS.md as **ADR-E17** with **TD-15** (Event Grid behind a consumer-owned port), and this
-entry records only how the build carries it out. Items marked *Proposed (run 5) — pending Mark* are choices ADR-E17
-left to the build or did not specify; they are built, but **not frozen**.
+entry records only how the build carries it out. The items built in run 5 as *Proposed (run 5) — pending Mark* were
+choices ADR-E17 left to the build or did not specify. **Decided (Mark, 2026-12-16): ADR-PA56's levers and choices are
+accepted as built, with two changes** (B3: a malformed fact is skipped and dead-lettered, not thrown; B4: registry
+lifecycle events are built), recorded below in *The 2026-12-16 follow-up*. Items marked *Proposed (run 6) — pending
+Mark* are choices that follow-up had to make; they are built, but **not frozen**.
 
 **Decided (ADR-E17, frozen 2026-08-14).**
 1. *Kernel promotion (decision 5).* `TypedPayload` and `PayloadRef` are compiled into `Frontier.Platform.Abstractions`.
@@ -4239,7 +4242,7 @@ left to the build or did not specify; they are built, but **not frozen**.
    The adapter's decisions are unit-tested over an internal `IEventGridSender` fake. The SDK call is the only excluded
    glue, and no test calls Azure.
 
-**Proposed (run 5) — pending Mark.**
+**Built as proposed in run 5; Decided (Mark, 2026-12-16): accepted as built, except item 7 (changed by B3 below).**
 1. *Gate-notify refactor (lever left by ADR-E17).* **Not refactored.** `RequestApprovalActivity` and
    `EscalateApprovalActivity` stay as they are. Approval outcomes can reach external subscribers as derived events from
    the recorded gate facts, like any other fact, once the consumer's reader emits a gate decision as a `node_fact` on
@@ -4271,9 +4274,9 @@ left to the build or did not specify; they are built, but **not frozen**.
    only the `facts` beside a ref and never an inline `payload`, which leaves inline outputs unmappable. Fields are written in ordinal order, so the bytes never
    depend on configuration order. *Alternative:* fail the fact when a mapped path is missing, which would stall the
    feed on one bad output.
-7. *Defaults and malformed input.* Status events are **off** unless `PublishWorkflowStatusEvents` is set. A malformed
-   `RecordedFact` throws `ContractViolationException`, a permanent failure, and the feed stalls until the consumer's
-   mapping is fixed. *Alternative:* skip it and log it, which loses the fact silently.
+7. *Defaults and malformed input.* Status events are **off** unless `PublishWorkflowStatusEvents` is set. As built in
+   run 5, a malformed `RecordedFact` threw `ContractViolationException`, a permanent failure, and the feed stalled until
+   the consumer's mapping was fixed. **Superseded 2026-12-16 by B3** (below): the default is accepted, the stall is not.
 8. *Event identity.* `event_id` is lowercase hex SHA-256 over `{fact_id}\n{event_type}`, so redelivery repeats the id,
    which consumer idempotency needs. A fact mapped to two event names yields two ids.
 
@@ -4281,15 +4284,15 @@ left to the build or did not specify; they are built, but **not frozen**.
 - *Adapter-only settings when the publisher is replaced.* The validator requires `EventGridTopicEndpoint` and
   `EventSource` even when the consumer registers its own `IPlatformEventPublisher`, though only the Event Grid adapter
   reads them (the smoke consumer supplies a placeholder endpoint for this reason). The validator cannot see which
-  publisher is registered. *Proposed (run 5) — pending Mark:* keep it, since a deployment that swaps the publisher is
-  rare and a placeholder is harmless. *Alternative:* move both checks into the adapter's construction, which fails at
+  publisher is registered. *Built as proposed in run 5, accepted 2026-12-16:* keep it, since a deployment that swaps
+  the publisher is rare and a placeholder is harmless. *Alternative:* move both checks into the adapter's construction, which fails at
   first resolution rather than at start.
 - *The SDK call and the credential choice.* `EventGridSender` (the `EventGridPublisherClient` construction with
   `DefaultAzureCredential`, and `SendEventsAsync`) is the one `[ExcludeFromCodeCoverage]` adapter. No unit test can
   observe it without a real topic, so the claim rests on reading that one file and on a deployed run.
 - *Registry lifecycle events* (connector or agent `registered`/`active`/`retired`, decision 4). These facts have no
   execution, and ADR-E17 does not say what their provenance back-references are (registry id, version, content hash?).
-  That is structural, so the build stopped there rather than invent a shape.
+  That is structural, so the build stopped there rather than invent a shape. **Built 2026-12-16 (B4, below).**
 - *Staleness checking of the mapping against published definitions* (the E17 record's "staleness-checked against
   definitions"). It needs a definitions source port, and that port is not designed.
 - *Request-size chunking in the Event Grid adapter.* Event Grid caps a publish request at 1 MB, and the adapter sends
@@ -4299,6 +4302,88 @@ left to the build or did not specify; they are built, but **not frozen**.
 
 Release: **minor, additive**. A new package (the fourteenth); two types move assembly with forwards, unchanged names and
 unchanged bytes; no member is removed. CI's package count and the smoke consumer now expect fourteen.
+
+### The 2026-12-16 follow-up (consumer S13.8a, overnight run 6; still unreleased, so every change below is to Unshipped surface)
+
+**B3 — Decided (Mark, 2026-12-16): a malformed `RecordedFact` no longer throws and stalls the feed.** It is skipped
+and reported through a dead-letter seam, and logged; transient publisher faults still throw, so the consumer does not
+checkpoint. Built as: `RecordedFactSink` validates each fact once (`FactTriage`, which projects the well-formed ones
+through `PlatformEventProjector.ProjectWellFormed`, the projection without a second validation), logs
+each malformed one at Warning with its fact id, kind and violations (no content: the violations name fields, never
+values), and hands it with its violations to the new consumer-owned port `IRecordedFactDeadLetter`. The rest of the
+batch is published as one batch. Tests: `RecordedFactSinkTests.AcceptAsync_MalformedFactInTheBatch_IsSkippedAndTheRestPublish`,
+`…_MalformedFact_IsDeadLetteredWithItsViolations`, `…_MalformedFact_IsLoggedAsAWarningNamingTheFactAndItsViolations`,
+`…_PublisherFails_Throws_SoTheFeedIsNotCheckpointed`.
+*Proposed (run 6) — pending Mark:*
+- *The seam is a port, and it has no default.* `IRecordedFactDeadLetter.DeadLetterAsync(fact, violations, ct)`, one
+  call per skipped fact. `AddFrontierEventPublishing` registers no implementation, so a host that does not supply one
+  cannot resolve `IRecordedFactSink` (`EventPublishingRegistrationTests.AddFrontierEventPublishing_NoDeadLetterRegistered_TheSinkDoesNotResolve`),
+  and a skipped fact is never reported only to a log. *Alternatives:* a default that only logs (quieter, but a skipped
+  fact then exists only in logs unless the consumer remembers to replace it), or a callback on the options.
+- *A dead-letter fault is treated like a publisher fault.* The port is called before the publish; if it throws, the
+  sink throws, nothing is published, and the batch is offered again
+  (`RecordedFactSinkTests.AcceptAsync_DeadLetterFails_Throws_SoTheFactIsOfferedAgainAndNothingIsPublished`). Redelivery
+  repeats the dead-letter call, so the port, like subscribers, is at-least-once and keys on `fact_id`.
+  *Alternative:* publish first, so a dead-letter outage does not hold back good events (at the cost of republishing
+  them on redelivery).
+- *Execution facts' back-references are now checked on the fact.* `RecordedFact`'s execution fields became optional
+  (a registry fact has none), so `RecordedFactRules` now requires engagement, execution, workflow, definition version
+  (at least 1) and hash for the two execution kinds, which `PlatformEvent.Validate` used to catch only at publish.
+
+**B4 — Decided (Mark, 2026-12-16): registry lifecycle events are built** (ADR-E17 decision 4: connector or agent
+`registered`/`active`/`retired`), with provenance = the registry record id and version, the transition, the acting
+human (the ADR-E8 actor string) and the time, and no execution references. Built as: `RecordedFactKind.RegistryLifecycle`
+(`registry_lifecycle`), carrying `RecordId`, `RecordVersion`, `Transition` (the new `RegistryTransition` smart enum:
+`registered`, `active`, `retired`, the consumer's `ResourceState` names) and `ActedBy`; a fact of that kind that names
+any engagement, execution, workflow, definition, node, status or output is malformed (and so dead-lettered). It
+projects to `frontier.registry.{transition}` with those four fields on `PlatformEventProvenance` (`record_id`,
+`record_version`, `transition`, `acted_by`, additive and omit-null) beside `fact_id`, and the recorded time as the
+event's `occurred_at_utc`. Pinned by the new golden `platform_event_registry.json`; the status and business goldens are
+byte-identical. Tests: `PlatformEventProjectorTests.Project_RegistryFact_PassesTheTransitionThroughAsARegistryEvent`,
+`…_RegistryEvent_CarriesTheRecordTransitionAndActorAndNoExecutionReference`,
+`RecordedFactTests.Validate_RegistryFactCarryingAnyExecutionReference_Throws`,
+`PlatformEventValidateTests.Validate_RegistryEventWithExecutionProvenance_Throws`,
+`PlatformEventContractTests.RegistryEvent_SerializesStablyAndRoundTrips`.
+*Proposed (run 6) — pending Mark, except the two items marked Agreed:*
+- *A third event class, `registry_lifecycle`.* **Agreed (run 6 decision review, under Mark's 2026-12-16
+  delegation).** ADR-E17 decision 3 freezes "two event classes"; decision 4 adds registry events to the vocabulary
+  without saying which class they join. Calling them `workflow_status` would be false, so they are a third
+  pass-through class (`PlatformEventClass.RegistryLifecycle`). *Agreed with Fable (run 6), pending Mark's sight:* keep
+  the third pass-through class as built; the consumer half adds a one-line amendment note to ADR-E17 saying decision
+  4's registry lifecycle vocabulary is carried as a third pass-through class beside decision 3's two; because decision
+  3's "two" describes the two mapping disciplines for execution facts, neither of which fits a registry event
+  (`workflow_status` needs an execution and a status, `business` a mapping entry), and decision 4 puts registry events
+  in the vocabulary alongside execution lifecycle, so a class for them is implied rather than a reversal. The class is
+  additive, off by default, pinned by its own golden, and still Unshipped; the status and business goldens are
+  byte-identical. *Rejected alternative:* fold them into a renamed lifecycle class (a wire change to the status events).
+- *No engagement on a registry event.* **Agreed (run 6 decision review, under Mark's 2026-12-16 delegation).** A
+  registry record belongs to the deployment, so `engagement_id` is absent on this class (and a registry event naming
+  one is a violation) and required on the others; `PlatformEvent.EngagementId` and the four execution fields of
+  `PlatformEventProvenance` became optional to allow it (validated per class). The per-engagement ordering statement
+  applies to execution facts only; registry facts come from the consumer's registry record feed and carry no
+  engagement ordering guarantee from this library - subscribers key on `event_id` and order by
+  `record_id`/`record_version`/`occurred_at_utc`. *Agreed with Fable (run 6), pending Mark's sight:* keep the rule
+  strict in both directions as built, with no sentinel engagement; because the consumer's registry record has no
+  engagement field and its container is partitioned on `/resource_name` (a config store exempt from `/engagementId`),
+  so the only way to keep the field required would be an invented sentinel, which ADR-E17 decision 4's
+  every-field-traces-to-the-record discipline rules out; B4's provenance lists no engagement. The two execution classes
+  are exactly as strict as before. *Rejected alternative:* a sentinel engagement.
+- *The time is the event's `occurred_at_utc`*, not a second provenance field, so it is not stated twice.
+- *The event type omits the record kind* (`frontier.registry.active`, not `frontier.registry.agent.active`), because
+  the decided provenance does not include it. *Alternative:* carry the kind, so a subscriber can filter connectors from
+  agents by type.
+- *`acted_by` is a non-empty string*; a `system:*` actor is not refused, because ADR-E8 counts a recorded system
+  origin as attribution (`PlatformEventProjectorTests.Project_RegistryFactActedOnBySystem_IsAcceptedAndCarriesTheSystemActor`). *Alternative:* refuse `system:` here, if "acting human" is meant literally.
+- *`record_version` is a string* (the consumer's registry versions are strings such as `1.0`).
+- *No transition ordering is checked here.* `registered → active → retired` is the consumer registry's lifecycle; this
+  library is a stateless projection of one fact at a time and holds no prior state to compare against, so it passes
+  through whatever transition the record carries. The order rests on the consumer's registry state machine.
+- *Off by default*, behind a new `PublishRegistryLifecycleEvents` switch, like the status class.
+- *CloudEvents subject* `registry/{record id}/versions/{version}`
+  (`EventGridPublisherTests.Subject_RegistryEvent_NamesTheRecordVersionNotAnExecution`).
+
+Still not built: mapping staleness checking and Event Grid request chunking, as above. The smoke consumer now
+registers its own `IRecordedFactDeadLetter` and proves a malformed fact is dead-lettered, not thrown.
 
 ## Consumer S13.328 (a2) — a lost compensation is contained, not repaired (2026-11-25 run 3; triage 2026-11-24, accepted block)
 

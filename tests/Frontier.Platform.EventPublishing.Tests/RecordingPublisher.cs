@@ -27,3 +27,17 @@ internal sealed class RecordingSender : IEventGridSender
         return Task.CompletedTask;
     }
 }
+
+/// <summary>A fake <see cref="IRecordedFactDeadLetter"/> recording every dead-lettered fact, optionally failing.</summary>
+internal sealed class RecordingDeadLetter(Exception? failure = null) : IRecordedFactDeadLetter
+{
+    /// <summary>The facts dead-lettered, with their violations, in order.</summary>
+    public List<(RecordedFact Fact, IReadOnlyList<string> Violations)> Letters { get; } = [];
+
+    /// <inheritdoc />
+    public Task DeadLetterAsync(RecordedFact fact, IReadOnlyList<string> violations, CancellationToken cancellationToken)
+    {
+        Letters.Add((fact, violations));
+        return failure is null ? Task.CompletedTask : Task.FromException(failure);
+    }
+}

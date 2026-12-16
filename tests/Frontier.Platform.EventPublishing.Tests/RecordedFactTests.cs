@@ -10,6 +10,7 @@ public sealed class RecordedFactTests
     {
         EventSamples.StatusFact().Validate();
         EventSamples.NodeFact().Validate();
+        EventSamples.RegistryFact().Validate();
     }
 
     [Fact]
@@ -32,5 +33,75 @@ public sealed class RecordedFactTests
         var fact = EventSamples.NodeFact() with { NodeId = null, Fact = "" };
 
         Assert.Equal(["a node_fact must name node_id.", "a node_fact must name its fact."], Assert.Throws<ContractViolationException>(fact.Validate).Violations);
+    }
+
+    [Fact]
+    public void Validate_ExecutionFactWithoutItsBackReferences_ListsEach()
+    {
+        var fact = EventSamples.StatusFact() with { EngagementId = null, ExecutionId = " ", WorkflowId = null, DefinitionVersion = 0, DefinitionHash = null };
+
+        Assert.Equal(
+            [
+                "an execution fact must name engagement_id.",
+                "an execution fact must name execution_id.",
+                "an execution fact must name workflow_id.",
+                "an execution fact must carry definition_version of at least 1.",
+                "an execution fact must carry definition_hash.",
+            ],
+            Assert.Throws<ContractViolationException>(fact.Validate).Violations);
+    }
+
+    [Fact]
+    public void Validate_ExecutionFactWithoutDefinitionVersion_Throws() =>
+        Assert.Equal(
+            "an execution fact must carry definition_version of at least 1.",
+            Assert.Single(Assert.Throws<ContractViolationException>((EventSamples.NodeFact() with { DefinitionVersion = null }).Validate).Violations));
+
+    [Fact]
+    public void Validate_ExecutionFactCarryingARegistryField_Throws() =>
+        Assert.Equal(
+            "an execution fact carries no registry record, transition or actor.",
+            Assert.Single(Assert.Throws<ContractViolationException>((EventSamples.StatusFact() with { ActedBy = "oid-1" }).Validate).Violations));
+
+    [Fact]
+    public void Validate_RegistryFactWithoutRecordVersionTransitionOrActor_ListsEach()
+    {
+        var fact = EventSamples.RegistryFact() with { RecordId = "", RecordVersion = null, Transition = null, ActedBy = " " };
+
+        Assert.Equal(
+            [
+                "a registry_lifecycle fact must name record_id.",
+                "a registry_lifecycle fact must name record_version.",
+                "a registry_lifecycle fact must carry transition.",
+                "a registry_lifecycle fact must name acted_by (ADR-E8).",
+            ],
+            Assert.Throws<ContractViolationException>(fact.Validate).Violations);
+    }
+
+    [Theory]
+    [MemberData(nameof(ExecutionReferences))]
+    public void Validate_RegistryFactCarryingAnyExecutionReference_Throws(RecordedFact fact)
+    {
+        ArgumentNullException.ThrowIfNull(fact);
+
+        Assert.Equal(
+            "a registry_lifecycle fact carries no engagement, execution, definition, node, status or output.",
+            Assert.Single(Assert.Throws<ContractViolationException>(fact.Validate).Violations));
+    }
+
+    /// <summary>A registry fact with each execution-side field set in turn.</summary>
+    public static TheoryData<RecordedFact> ExecutionReferences()
+    {
+        var fact = EventSamples.RegistryFact();
+        return new TheoryData<RecordedFact>(
+            fact with { EngagementId = "eng-1" },
+            fact with { ExecutionId = "run-7" },
+            fact with { WorkflowId = "supplier-onboarding" },
+            fact with { DefinitionVersion = 3 },
+            fact with { DefinitionHash = "sha256:def3" },
+            fact with { NodeId = "validate-upload" },
+            fact with { Fact = "completed" },
+            fact with { Status = ExecutionStatus.Completed },
+            fact with { Output = EventSamples.InlineOutput() });
     }
 }

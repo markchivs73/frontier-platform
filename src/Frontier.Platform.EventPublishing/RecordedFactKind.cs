@@ -11,6 +11,13 @@ public sealed class RecordedFactKind : SmartEnum<RecordedFactKind>
     /// <summary>A node recorded a named fact (with its output envelope, if any); feeds <see cref="PlatformEventClass.Business"/>.</summary>
     public static readonly RecordedFactKind NodeFact = new("node_fact");
 
+    /// <summary>
+    /// A registry record (connector or agent) entered a lifecycle state; feeds
+    /// <see cref="PlatformEventClass.RegistryLifecycle"/>. It has no execution, so it carries no
+    /// execution references (ADR-E17 decision 4).
+    /// </summary>
+    public static readonly RecordedFactKind RegistryLifecycle = new("registry_lifecycle");
+
     private RecordedFactKind(string name)
         : base(name)
     {
