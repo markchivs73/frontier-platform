@@ -1,3 +1,4 @@
+using Frontier.Platform.Serialization;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Options;
 
@@ -108,4 +109,91 @@ public sealed class CosmosTopologyCheckTests
         Assert.False(result.Passed);
         Assert.Contains("governance-audit-records", result.FailureReason, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task ReadOrRefuseAsync_Forbidden_ReturnsTheSharedRefusalWithTheActivityId()
+    {
+        var (value, refusal) = await CosmosTopologyCheck.ReadOrRefuseAsync<string>(
+            () => throw Cosmos(System.Net.HttpStatusCode.Forbidden, 5301), "audit-records", "frontier");
+
+        Assert.Null(value);
+        Assert.Equal(CosmosReadRefusal.Fail("audit-records", "frontier", 5301, "activity").FailureReason, refusal!.FailureReason);
+        Assert.EndsWith(" Cosmos activity id: activity.", refusal.FailureReason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadOrRefuseAsync_Forbidden_KeepsTheSdksTextOutOfTheReason()
+    {
+        var (_, refusal) = await CosmosTopologyCheck.ReadOrRefuseAsync<string>(
+            () => throw Cosmos(System.Net.HttpStatusCode.Forbidden, 5301), "audit-records", "frontier");
+
+        Assert.DoesNotContain("principal", refusal!.FailureReason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ReadOrRefuseAsync_NotFound_ReturnsNoValueAndNoRefusal()
+    {
+        var (value, refusal) = await CosmosTopologyCheck.ReadOrRefuseAsync<string>(
+            () => throw Cosmos(System.Net.HttpStatusCode.NotFound, 0), "audit-records", "frontier");
+
+        Assert.Null(value);
+        Assert.Null(refusal);
+    }
+
+    [Fact]
+    public async Task ReadOrRefuseAsync_Success_ReturnsTheValue()
+    {
+        var expected = "/engagement_id";
+
+        var (value, refusal) = await CosmosTopologyCheck.ReadOrRefuseAsync(() => Task.FromResult(expected), "audit-records", "frontier");
+
+        Assert.Same(expected, value);
+        Assert.Null(refusal);
+    }
+
+    [Fact]
+    public async Task ReadOrRefuseAsync_OtherCosmosFailure_Propagates()
+    {
+        await Assert.ThrowsAsync<CosmosException>(() => CosmosTopologyCheck.ReadOrRefuseAsync<string>(
+            () => throw Cosmos(System.Net.HttpStatusCode.ServiceUnavailable, 0), "audit-records", "frontier"));
+    }
+
+    [Fact]
+    public async Task CheckContainersAsync_EveryContainerAsExpected_Passes()
+    {
+        var result = await CosmosTopologyCheck.CheckContainersAsync(name => Task.FromResult(CosmosTopologyCheck.ExpectedContainers[name]), "frontier");
+
+        Assert.True(result.Passed, result.FailureReason);
+    }
+
+    [Fact]
+    public async Task CheckContainersAsync_EveryContainerMissing_ReportsTheFirst()
+    {
+        var first = CosmosTopologyCheck.ExpectedContainers.Keys.First();
+
+        var result = await CosmosTopologyCheck.CheckContainersAsync(_ => throw Cosmos(System.Net.HttpStatusCode.NotFound, 0), "frontier");
+
+        Assert.False(result.Passed);
+        Assert.StartsWith($"Cosmos container '{first}' not found", result.FailureReason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CheckContainersAsync_LastContainerRefused_StopsThereAndNamesIt()
+    {
+        var last = CosmosTopologyCheck.ExpectedContainers.Keys.Last();
+        var reads = new List<string>();
+
+        var result = await CosmosTopologyCheck.CheckContainersAsync(name =>
+        {
+            reads.Add(name);
+            return name == last ? throw Cosmos(System.Net.HttpStatusCode.Forbidden, 5400) : Task.FromResult(CosmosTopologyCheck.ExpectedContainers[name]);
+        }, "frontier");
+
+        Assert.Equal(CosmosReadRefusal.Fail(last, "frontier", 5400, "activity").FailureReason, result.FailureReason);
+        Assert.Equal(CosmosTopologyCheck.ExpectedContainers.Keys, reads);
+    }
+
+    /// <summary>A Cosmos failure with <paramref name="status"/> and <paramref name="subStatusCode"/>, carrying SDK text the reason must not repeat.</summary>
+    private static CosmosException Cosmos(System.Net.HttpStatusCode status, int subStatusCode) =>
+        new("Request blocked by Auth: principal [00000000-0000-0000-0000-000000000001] does not have required RBAC permissions to perform action [Microsoft.DocumentDB/databaseAccounts/readMetadata].", status, subStatusCode, "activity", 0);
 }

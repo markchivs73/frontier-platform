@@ -27,7 +27,7 @@ services.AddFrontierHitl(configuration);
 Only the composition root should call this. It binds and validates the `Cosmos` configuration
 section (`Cosmos:Endpoint`, `Cosmos:Key`, `Cosmos:Database`), registers a `CosmosClient` wired to
 the shared `CanonicalProfile`, the approval store and query service, the rollback planner, and the
-`CosmosTopologyCheck` boot invariant.
+`CosmosTopologyCheck` boot invariant. A 403 on a container read fails it with `CosmosReadRefusal`'s message (role, substatus, activity id), never the SDK's text.
 
 ## What it contains
 

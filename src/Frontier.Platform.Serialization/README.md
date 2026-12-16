@@ -62,6 +62,15 @@ libraries use this (`SigningKeyCheck`, `CosmosTopologyCheck`, `RoleCatalogueChec
 `TimeoutHierarchyCheck`, `OtelPipelineCheck`), which is why the two tiny types live in the one
 package everything already depends on.
 
+**The Cosmos refusal mapping** — `CosmosReadRefusal.Fail(container, database, subStatusCode, activityId)`.
+Every `CosmosTopologyCheck` reports a 403 on `ReadContainerAsync` through it, so the SDK's own text (which
+carries the principal id and the denied action) never reaches a readiness reason. Substatus 5301
+(`CosmosReadRefusal.RbacUnauthorizedMetadataRequest`, pinned to the SDK's internal enum by a test) names
+Cosmos DB Built-in Data Contributor on the database; any other substatus is reported, with the role as a
+hint, so a firewall block is not misread as a missing grant. A non-blank activity id ends the message as
+`Cosmos activity id: {id}.`, the key Azure support and the account's diagnostic logs use. It takes plain
+values, not the SDK's exception, so this package stays free of the Cosmos SDK.
+
 **The local-emulator rule** — `LocalEndpoint.IsLoopback(endpoint)`. The one test every platform library uses for
 "this endpoint is a local emulator": an absolute http/https URI whose parsed host is `localhost` or a loopback IP.
 It gates the committed dev signing key and the emulator's TLS relaxation, so a lookalike host

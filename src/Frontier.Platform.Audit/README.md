@@ -28,7 +28,7 @@ Only the composition root should call this. It binds and validates the `Cosmos` 
 section, registers the `CosmosClient` and `BlobServiceClient` (both wired to the shared
 `CanonicalProfile`), the record store, signer, query service and telemetry staging, the archival
 export hosted service, and three boot invariants: `SigningKeyCheck`, `SigningProfileCheck` and
-`CosmosTopologyCheck`.
+`CosmosTopologyCheck`. A 403 on a container read fails it with `CosmosReadRefusal`'s message (role, substatus, activity id), never the SDK's text.
 
 Configuration it expects:
 

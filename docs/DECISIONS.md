@@ -4316,3 +4316,42 @@ unchanged bytes; no member is removed. CI's package count and the smoke consumer
 **K6 is not closed by this.** K6 holds that every governance fact sits on the HMAC-chained audit. A compensation that does not land leaves the trail showing a change that did not happen. That stays wrong until consumer S13.328 (b), a durable retry, or (c), reconciliation, lands. Containment only stops the cascade.
 
 Out of scope, and unchanged: the compensation's `failureReason` is still the change's `ex.Message`.
+
+## Consumer S13.386 — the platform's topology checks map a Cosmos 403 through one shared helper (2026-12-16 run 6; triage 2026-11-24, accepted block)
+
+At v0.61.0 the `CosmosTopologyCheck` in Audit, Hitl and ModelRoleConfig caught only a 404 around `ReadContainerAsync`.
+A refused read reached the startup-check runner in the SDK's words, which carry the principal id and the denied
+action. The consumer's three checks have mapped it since consumer S13.295; the 2026-11-24 triage asked for the same
+mapping here as one shared helper beside `StartupCheckResult` (the "S13.295 helper" in its Release 2 list), which the
+consumer's copies then call.
+
+*Decision.*
+- `Frontier.Platform.Serialization.CosmosReadRefusal` (public, static) holds the mapping. `Fail(containerName, database,
+  subStatusCode, activityId)` returns a failing `StartupCheckResult`. Substatus 5301 names Cosmos DB Built-in Data
+  Contributor on the database; any other substatus is reported with the role as a hint. The message text is the
+  consumer's, byte for byte, so the consumer can swap its copies without a test changing.
+- The SDK activity id ends the message as a trailing sentence, `Cosmos activity id: {id}.`, and a null or blank id
+  leaves the message as it was. **Decided (Mark, 2026-12-16), as proposed:** a trailing sentence, not a structured
+  field on `StartupCheckResult`.
+- The helper takes plain values (`int`, `string?`), not `CosmosException`, so Serialization stays free of the Cosmos SDK.
+- `CosmosReadRefusal.RbacUnauthorizedMetadataRequest = 5301` is pinned to the SDK's internal
+  `Microsoft.Azure.Documents.SubStatusCodes.RbacUnauthorizedMetadataRequest` by reflection, as the consumer pins it.
+- Each of the three checks now reads through an internal `CheckContainersAsync` and `ReadOrRefuseAsync`: 404 means
+  missing (as before), 403 goes to `CosmosReadRefusal`, and any other failure still propagates to the runner. The SDK
+  call itself stays in the `[ExcludeFromCodeCoverage]` `CheckAsync`.
+
+*Proposed (run 6) — pending Mark:*
+- The names `CosmosReadRefusal` and `Fail`. *Alternative:* a factory on `StartupCheckResult` itself
+  (`StartupCheckResult.CosmosRefused(...)`), which puts a Cosmos-specific member on the generic boot-check type.
+- The SDK pin lives in `Frontier.Platform.Audit.Tests` (`CosmosReadRefusalSdkPinTests`), which already references the
+  SDK, rather than adding `Microsoft.Azure.Cosmos` and `Newtonsoft.Json` to the Serialization tests for one assertion.
+  *Alternative:* pin it in the Serialization tests with those two references.
+- `RbacUnauthorizedMetadataRequest` is a public `const`, so the value is compiled into callers. 5301 is a fixed
+  service value, and the pin test catches an SDK renumbering at the platform. *Alternative:* `static readonly`.
+
+*Not built here (recorded, not dropped).* The consumer half: its three copies (Engagement, Registry, ArtifactState)
+call `CosmosReadRefusal` after the release that ships this. No live 403 proof: the emulator cannot produce an RBAC
+refusal, and the live proof waits on consumer S10.1.
+
+Release: **minor, additive.** One new public type with two members; no wire byte, container or topology row changes,
+and no consumer migration.

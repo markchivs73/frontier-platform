@@ -23,32 +23,57 @@ internal sealed class CosmosTopologyCheck(CosmosClient client, IOptions<CosmosOp
     public string Name => "CosmosTopology:ModelRoleConfig";
 
     /// <inheritdoc />
-    [ExcludeFromCodeCoverage(Justification = "Cosmos SDK adapter (doc 08 §6); exercised by integration tests against the Cosmos emulator, not the unit-coverage gate.")]
-    public async Task<StartupCheckResult> CheckAsync(CancellationToken cancellationToken)
+    [ExcludeFromCodeCoverage(Justification = "Cosmos SDK glue (doc 08 §6): binds the database and hands CheckContainersAsync the one SDK call, ReadContainerAsync's partition key path. All the checking is CheckContainersAsync's, unit-tested; the emulator cannot produce an RBAC 403.")]
+    public Task<StartupCheckResult> CheckAsync(CancellationToken cancellationToken)
     {
         var database = client.GetDatabase(options.Value.Database);
-        var actual = new Dictionary<string, string?>(StringComparer.Ordinal);
+        return CheckContainersAsync(
+            async name => (await database.GetContainer(name).ReadContainerAsync(cancellationToken: cancellationToken)).Resource.PartitionKeyPath,
+            database.Id);
+    }
 
+    /// <summary>
+    /// Reads every expected container's partition key path through <paramref name="readPartitionKeyPath"/> (S13.386):
+    /// the first 403 ends the check with the <see cref="CosmosReadRefusal"/> failure naming that container, otherwise
+    /// the paths are judged by <see cref="Evaluate"/>.
+    /// </summary>
+    internal static async Task<StartupCheckResult> CheckContainersAsync(Func<string, Task<string>> readPartitionKeyPath, string database)
+    {
+        var actual = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var containerName in ExpectedContainers.Keys)
         {
-            actual[containerName] = await TryReadPartitionKeyPathAsync(database, containerName, cancellationToken);
+            var (path, refusal) = await ReadOrRefuseAsync(() => readPartitionKeyPath(containerName), containerName, database);
+            if (refusal is not null)
+            {
+                return refusal;
+            }
+
+            actual[containerName] = path;
         }
 
         return Evaluate(ExpectedContainers, actual);
     }
 
-    /// <summary>Reads a container's partition key path, or <see langword="null"/> if the container does not exist.</summary>
-    [ExcludeFromCodeCoverage(Justification = "Cosmos SDK adapter (doc 08 §6); exercised by integration tests against the Cosmos emulator, not the unit-coverage gate.")]
-    internal static async Task<string?> TryReadPartitionKeyPathAsync(Database database, string containerName, CancellationToken cancellationToken)
+    /// <summary>
+    /// Runs one container read and classifies its Cosmos failure (S13.386, the mapping of consumer S13.295): a 404
+    /// yields no value (the container is missing, which <see cref="Evaluate"/> reports), a 403 yields the
+    /// <see cref="CosmosReadRefusal"/> failure naming the role, so the SDK's text (principal id, denied action) never
+    /// reaches the readiness reason, and any other failure propagates to the startup-check runner as before.
+    /// </summary>
+    internal static async Task<(T? Value, StartupCheckResult? Refusal)> ReadOrRefuseAsync<T>(Func<Task<T>> read, string containerName, string database)
+        where T : class
     {
         try
         {
-            var response = await database.GetContainer(containerName).ReadContainerAsync(cancellationToken: cancellationToken);
-            return response.Resource.PartitionKeyPath;
+            return (await read(), null);
         }
         catch (CosmosException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
-            return null;
+            return (null, null);
+        }
+        catch (CosmosException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Forbidden)
+        {
+            return (null, CosmosReadRefusal.Fail(containerName, database, ex.SubStatusCode, ex.ActivityId));
         }
     }
 
