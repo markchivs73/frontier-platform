@@ -1158,6 +1158,26 @@ record bodies by its contract, so capping it is the consumer's doc 20 paging cha
 resolution:* keep verify on whole records and bound it later by paging the walk (one page of bodies at a time, carrying
 the cursor hash). That changes no shape. It is left to Mark because it reorders verify's reads.
 
+**Review of the two discrepancies.** *Agreed with Fable (run 6), pending Mark's sight:* the shipped `head_mismatch`
+finding stands, and nothing is rebuilt or reverted for items 1(a), 2 or 3. Their existing tests are the evidence, and run
+6 delivers only items 5 and 6. The "Already delivered before this decision" paragraph above is the record. *Why:* the
+consumer plan posed B2 as an open question, and the 2026-11-25 amendment above records it as accepted with the
+2026-11-24 triage block. The 2026-12-16 wording repeats the 2026-11-20 proposal's phrase, which B2 had already
+superseded. The shipped behaviour is a superset: `chain_valid` is false on a head mismatch, and the finding is added on
+top. Reverting would reverse a recorded decision, break a shipped wire shape and its golden, and weaken a K6 check (the
+audit trail as evidence).
+
+*Agreed with Fable (run 6), pending Mark's sight:* as an interim, verify keeps reading whole records. The headless anchor's
+hash-link projection (`AuditSigner.ReadAnchorAsync` through the internal `IAuditChainHeadStore.GetChainLinksAsync`, with
+the schema guard applied to the projected `schema_version`) ships as built. The paged verify walk is **not** built in run
+6. It is filed in the consumer plan under S13.334 as a follow-up: "verify's read is still uncapped; proposed: page the
+walk carrying the cursor hash", for Mark to confirm. The chain route's cap stays the consumer's doc 20 paging change.
+*Why:* item 6's projection has no body. `AuditChainVerifier.HashMatches` recomputes each walked record's hash from its
+full content, and that is the item 1(a) check that catches an edited body under a bogus key id. A projected verify would
+drop a check the same decision asks for. Item 6 is a low-severity availability and cost item, so the security item wins.
+The interim changes no architecture or wire contract. The paged walk reorders verify's reads, so it is a new design and
+waits for Mark.
+
 **Surface.** New public `AuditRecordNotFoundException` (PublicAPI.Unshipped). No wire, stored-byte or golden change.
 Behaviour is unchanged except the exception's runtime type, which is still an `InvalidOperationException`. Tests:
 `AuditChainVerifierTests.Verify_NoRecordForExecutionId_ThrowsTheTypedNotFoundNamingTheExecutionAndEngagement`,
