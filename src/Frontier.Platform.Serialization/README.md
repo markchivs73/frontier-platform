@@ -29,7 +29,8 @@ For direct use outside DI, `CanonicalProfile.Options` exposes the same configure
 
 - Nulls omitted
 - Explicit property order via `[JsonPropertyOrder]`
-- `snake_case` wire names
+- No naming policy (`PropertyNamingPolicy = null`): a member's wire name is its
+  `[JsonPropertyName]`, else its CLR name, so contracts declare snake_case names per property
 - ISO-8601 UTC dates with millisecond precision
 - Decimals as strings at a declared scale (`[DecimalPrecision]`)
 - Enums and smart enums as canonical `snake_case` strings
