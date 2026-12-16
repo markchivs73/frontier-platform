@@ -4399,14 +4399,31 @@ referenced a turn (ADR-PA51, *What existed*).
    of `/publishedVersion` per turn, so a concurrent write to a turn's other fields is kept; a turn deleted since it
    was read is skipped.
 
-**Not built: the housekeeping TTL for an abandoned draft's unstamped turns.** The S13.383 entry asks for it "in both
-modes", and doc 14 §9 says unstamped turns of an abandoned draft "expire with a housekeeping TTL". That conflicts
-with the 2026-12-11 decision round (consumer `DESIGN-DECISIONS.md`, point 4a: "An abandoned draft keeps it until
-the draft is deleted. No per-turn TTL") and with doc 14 §9's recorded reason for it: a Cosmos TTL counts from each
-item's last write, so a per-turn TTL expires the oldest turns of a draft still being edited, and nothing marks a
-draft as abandoned. It is left for a ruling, not picked. Building it would need either a per-turn TTL (rejected
-2026-12-11) or a housekeeping sweep that reads the chat-history index's `lastMessageAtUtc` against a window, which
-is a new hosted job and a window value that no doc gives.
+**Not built: bounding an abandoned draft's unstamped turns.** The S13.383 entry asks for a housekeeping TTL "in
+both modes", and doc 14 §9 says unstamped turns of an abandoned draft "expire with a housekeeping TTL". The
+2026-12-11 decision round (consumer `DESIGN-DECISIONS.md`, point 4a: "An abandoned draft keeps it until the draft is
+deleted. No per-turn TTL") was decided for S13.294, the history-off case (ADR-PA51's Q1); ADR-PA51 point 2
+explicitly left "bounding abandoned drafts" to S13.383. So the requirement to bound abandoned drafts still stands
+in doc 14 §9; what is open is the mechanism and the window. Until Mark answers, nothing writes a `ttl` on any turn,
+no sweep exists, and doc 14 §9 is not amended: unstamped turns persist exactly as they did before this ADR. The two
+options for Mark:
+- **(A) Drop the requirement.** Unstamped turns live until the draft is deleted, in both modes, and doc 14 §9 is
+  amended to say so.
+- **(B) A housekeeping sweep** keyed on the chat-history index's `lastMessageAtUtc` against a configured window.
+  It is a new hosted job; its owner (the platform has no host, so the consumer Host or Engagement) and the window
+  value are undecided.
+
+A per-item Cosmos TTL is **not recommended** under either option: a Cosmos TTL counts from each item's last write,
+so any per-item value on unstamped turns deletes the oldest turns of a draft still being edited, and those turns
+are exactly what the next publish archives as design-rationale evidence.
+
+*Needs Mark (run 6):* leave the abandoned-draft bound unbuilt in this platform PR, choosing neither (A) nor (B):
+no `ttl` on any turn, no sweep, doc 14 §9's housekeeping sentence kept; everything else in this ADR stands as built
+(the stamp, the `designTurnIds` reference, no TTL on stamped turns, history off unchanged). Why: point 4a answers
+the history-off case only and ADR-PA51 point 2 defers bounding abandoned drafts to S13.383, so Mark has not decided
+against the bound; but a per-item TTL would silently destroy audit material, the only sound mechanism is a sweep
+with an undecided owner and window (architecture, not for an overnight run to invent), and (A) removes a behaviour
+doc 14 §9 specifies. Leaving it unbuilt is reversible and loses nothing. (Fable ruling, run 6.)
 
 **Proposed (run 6) — pending Mark.**
 - *The stamp is written before the publish write*, as the history-off drop is (ADR-PA51), so a failed stamp
@@ -4432,10 +4449,18 @@ existing call changes, nothing is removed, so the commit is not scoped `!`. Beha
 approval now reads the draft's turns and writes a stamp on each unarchived one before the publish write, and a
 failure there refuses the approval with nothing published. Release: **minor**.
 
-**What the consumer does** (S13.383's consumer half, after the bump): add `workflow-definitions` to
-`ExpiryRequiredContainers` as its entry asks (that is consumer configuration and is not touched here); show a
-version's conversation from its `designTurnIds`; and amend doc 14 §2 and §9's *As built* notes. The housekeeping
-TTL waits on the ruling above.
+**What the consumer does** (S13.383's consumer half, next run, after the v0.62.0 tag): add a *What landed
+(2026-12-16 run 6)* note to the S13.383 entry in its `IMPLEMENTATION-PLAN.md`, citing this ADR by its final number
+and the platform tests; show a version's conversation from its `designTurnIds`; amend doc 14 §2 and §9's *As built*
+notes; and carry the open abandoned-draft question above, keeping S13.383 unticked (or splitting the remainder into
+a follow-up task for Mark to number). Adding `workflow-definitions` to `ExpiryRequiredContainers`, as the entry
+asks, is held until Mark answers: with no turn carrying a `ttl`, that container has nothing that expires.
+
+*Agreed with Fable (run 6), pending Mark's sight:* this platform task makes no consumer-repo edit; the consumer
+half above carries the plan note, the doc 14 amendments and the open question, and this PR's description lists
+them as the hand-off. Why: the run's instruction is platform-side items only so the consumer inherits later, which
+outranks the brief's generic "update the plan entry"; this paragraph already records what the consumer must do, so
+deferring the plan note loses nothing.
 
 ## Consumer S13.328 (a2) — a lost compensation is contained, not repaired (2026-11-25 run 3; triage 2026-11-24, accepted block)
 
