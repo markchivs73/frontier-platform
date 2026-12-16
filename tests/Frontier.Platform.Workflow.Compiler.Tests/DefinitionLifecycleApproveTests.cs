@@ -77,7 +77,25 @@ public sealed class DefinitionLifecycleApproveTests
         _store.Setup(s => s.GetAllVersionsAsync(WorkflowId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(existingVersions ?? VersionsUpTo(currentVersion ?? 0));
         _compiler.Setup(c => c.ComputeDefinitionHash(It.IsAny<WorkflowDefinition>())).Returns("sha256:new");
+        ArrangeTurns();
     }
+
+    /// <summary>S13.383: the draft's design turns, by turn number, as the store lists them.</summary>
+    private void ArrangeTurns(params int[] turnNumbers) =>
+        _store.Setup(s => s.GetAllDesignTurnsAsync(WorkflowId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([.. turnNumbers.Select(Turn)]);
+
+    private static DesignTurnDocument Turn(int number) => new()
+    {
+        Id = $"{WorkflowId}:turn:{number}",
+        WorkflowId = WorkflowId,
+        DraftId = $"{WorkflowId}:draft",
+        TurnNumber = number,
+        DesignerId = "user:designer",
+        CreatedAtUtc = DateTime.UtcNow,
+        DesignerMessage = "add a step",
+        DraftRevisionAtTurn = Revision,
+    };
 
     private void ArrangeRevalidation(ValidationOutcome outcome, params ValidationFinding[] findings) =>
         _compiler.Setup(c => c.ValidateAsync(It.IsAny<WorkflowDefinition>(), Revision, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
@@ -344,6 +362,7 @@ public sealed class DefinitionLifecycleApproveTests
         _store.Setup(s => s.ListTestRunsAsync(WorkflowId, It.IsAny<CancellationToken>())).ReturnsAsync([PassingTestRun.Of(WorkflowId, Revision)]);
         ArrangeRevalidation(ValidationOutcome.Pass);
         _store.Setup(s => s.GetAllVersionsAsync(WorkflowId, It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        ArrangeTurns();
         _store.Setup(s => s.ApproveAndPublishAsync(It.IsAny<PublishProposalDocument>(), It.IsAny<DefinitionVersionDocument>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
@@ -502,6 +521,99 @@ public sealed class DefinitionLifecycleApproveTests
         await Assert.ThrowsAsync<PublishRevalidationException>(() => HistoryOffService().ApproveAsync(ProposalId, "user:approver", CancellationToken.None));
 
         _store.Verify(s => s.DeleteDesignConversationAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private static string TurnId(int number) => $"{WorkflowId}:turn:{number}";
+
+    private void VerifyStamped(int version, Times times, params int[] turnNumbers) =>
+        _store.Verify(s => s.StampDesignTurnsAsync(
+            WorkflowId,
+            It.Is<IReadOnlyList<string>>(ids => ids.SequenceEqual(turnNumbers.Select(TurnId))),
+            version,
+            It.IsAny<CancellationToken>()), times);
+
+    /// <summary>
+    /// S13.383 (doc 14 §9): with history kept, every turn no earlier version references is stamped with the new
+    /// version before the publish write, and the version references exactly those turns, in turn order.
+    /// </summary>
+    [Fact]
+    public async Task ApproveAsync_HistoryEnabled_StampsTheUnarchivedTurnsBeforeThePublishWrite_AndTheVersionReferencesThem()
+    {
+        ArrangeHappyPath(currentVersion: 1, existingVersions: [VersionDoc(1) with { DesignTurnIds = [TurnId(0), TurnId(1)] }]);
+        ArrangeTurns(0, 1, 3, 2);
+        var order = new List<string>();
+        _store.Setup(s => s.StampDesignTurnsAsync(WorkflowId, It.IsAny<IReadOnlyList<string>>(), 2, It.IsAny<CancellationToken>()))
+            .Callback(() => order.Add("stamp")).Returns(Task.CompletedTask);
+        _store.Setup(s => s.ApproveAndPublishAsync(It.IsAny<PublishProposalDocument>(), It.IsAny<DefinitionVersionDocument>(), It.IsAny<CancellationToken>()))
+            .Callback(() => order.Add("publish")).ReturnsAsync(true);
+
+        await _service.ApproveAsync(ProposalId, "user:approver", CancellationToken.None);
+
+        Assert.Equal(["stamp", "publish"], order);
+        VerifyStamped(2, Times.Once(), 2, 3);
+        VerifyPublished(d => d.DesignTurnIds!.SequenceEqual(new[] { TurnId(2), TurnId(3) }));
+    }
+
+    /// <summary>S13.383: a publish with no turn left to archive stamps nothing and references none (the key is omitted).</summary>
+    [Fact]
+    public async Task ApproveAsync_HistoryEnabled_NoUnarchivedTurn_StampsNothing_AndReferencesNone()
+    {
+        ArrangeHappyPath(currentVersion: 1, existingVersions: [VersionDoc(1) with { DesignTurnIds = [TurnId(0)] }]);
+        ArrangeTurns(0);
+
+        await _service.ApproveAsync(ProposalId, "user:approver", CancellationToken.None);
+
+        _store.Verify(s => s.StampDesignTurnsAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+        VerifyPublished(d => d.DesignTurnIds == null);
+    }
+
+    /// <summary>S13.383: a stamp that fails publishes nothing, so the proposal stays in review for a re-run.</summary>
+    [Fact]
+    public async Task ApproveAsync_HistoryEnabled_StampFails_PublishesNothing()
+    {
+        ArrangeHappyPath(currentVersion: 1);
+        ArrangeTurns(0, 1);
+        var failure = new TimeoutException("store slow");
+        _store.Setup(s => s.StampDesignTurnsAsync(WorkflowId, It.IsAny<IReadOnlyList<string>>(), 2, It.IsAny<CancellationToken>())).ThrowsAsync(failure);
+
+        var ex = await Assert.ThrowsAsync<TimeoutException>(() => _service.ApproveAsync(ProposalId, "user:approver", CancellationToken.None));
+
+        Assert.Same(failure, ex);
+        _store.Verify(s => s.ApproveAndPublishAsync(It.IsAny<PublishProposalDocument>(), It.IsAny<DefinitionVersionDocument>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>
+    /// S13.383: turns are selected by the versions' references, not by their stamps, so when the publish write loses
+    /// its race the re-run archives the same turns again although they already carry the stamp.
+    /// </summary>
+    [Fact]
+    public async Task ApproveAsync_HistoryEnabled_PublishLosesItsRace_TheRerunArchivesTheSameTurns()
+    {
+        ArrangeHappyPath(currentVersion: 1);
+        _store.Setup(s => s.GetAllDesignTurnsAsync(WorkflowId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([Turn(0) with { PublishedVersion = 2 }, Turn(1) with { PublishedVersion = 2 }]);
+        _store.SetupSequence(s => s.ApproveAndPublishAsync(It.IsAny<PublishProposalDocument>(), It.IsAny<DefinitionVersionDocument>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false).ReturnsAsync(true);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ApproveAsync(ProposalId, "user:approver", CancellationToken.None));
+        await _service.ApproveAsync(ProposalId, "user:approver", CancellationToken.None);
+
+        VerifyStamped(2, Times.Exactly(2), 0, 1);
+        VerifyPublished(d => d.DesignTurnIds!.SequenceEqual(new[] { TurnId(0), TurnId(1) }), Times.Exactly(2));
+    }
+
+    /// <summary>S13.383 (doc 14 §9): with history off, turns are never stamped and the version references none.</summary>
+    [Fact]
+    public async Task ApproveAsync_HistoryDisabled_StampsNothing_AndReferencesNone()
+    {
+        ArrangeHappyPath(currentVersion: 1);
+        ArrangeTurns(0, 1);
+
+        await HistoryOffService().ApproveAsync(ProposalId, "user:approver", CancellationToken.None);
+
+        _store.Verify(s => s.GetAllDesignTurnsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _store.Verify(s => s.StampDesignTurnsAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+        VerifyPublished(d => d.DesignTurnIds == null);
     }
 
     /// <summary>A failure part-way names only the versions not yet superseded: the ones done stay done.</summary>

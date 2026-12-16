@@ -89,4 +89,19 @@ public sealed class DesignTurnPersistenceIntegrationTests : IAsyncLifetime, IDis
         Assert.Equal([welcome.Id], history!.TurnDocumentIds);
         Assert.Equal(3, history.NextTurnNumber);
     }
+
+    /// <summary>S13.383 (doc 14 §9): the stamp lands on the stored turn under its wire name, and the turn's other fields are kept.</summary>
+    [Fact]
+    public async Task StampDesignTurns_StampsTheStoredTurn_AndKeepsItsMentions()
+    {
+        var turn = DesignTurnFixture.WithMentions("wf-s13383");
+        await _store!.PersistDesignTurnAsync(turn, CancellationToken.None);
+
+        await _store.StampDesignTurnsAsync(turn.WorkflowId, [turn.Id, "wf-s13383:turn:9"], 2, CancellationToken.None);
+
+        var stamped = await _store.GetDesignTurnAsync(turn.Id, CancellationToken.None);
+        Assert.Equal(2, stamped!.PublishedVersion);
+        Assert.Equal(turn.Mentions, stamped.Mentions);
+        Assert.Equal(turn.DesignerMessage, stamped.DesignerMessage);
+    }
 }

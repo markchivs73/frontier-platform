@@ -55,6 +55,7 @@ public sealed class ApprovePublishEvidenceTests
             ResourceVersions = new Dictionary<string, string>(),
         });
         _store.Setup(s => s.GetAllVersionsAsync(WorkflowId, It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        _store.Setup(s => s.GetAllDesignTurnsAsync(WorkflowId, It.IsAny<CancellationToken>())).ReturnsAsync([]);
         _store.Setup(s => s.ApproveAndPublishAsync(It.IsAny<PublishProposalDocument>(), It.IsAny<DefinitionVersionDocument>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         _compiler.Setup(c => c.ComputeDefinitionHash(It.IsAny<WorkflowDefinition>())).Returns((WorkflowDefinition d) => _hasher.ComputeDefinitionHash(d));

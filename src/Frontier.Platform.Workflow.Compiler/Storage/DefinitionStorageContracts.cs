@@ -78,6 +78,15 @@ public sealed record DefinitionVersionDocument
     /// <summary>S13.201: the proposer's summary of what changed, copied from its proposal at approval; optional, as for <see cref="Title"/>.</summary>
     [JsonPropertyName("changeSummary")]
     public string? ChangeSummary { get; init; }
+    /// <summary>
+    /// S13.383 (doc 14 §2 and §9, ADR-CD1): the ids of the design turns this version archives, in turn order: every
+    /// turn of the draft no earlier version references, when the deployment keeps design conversations. The
+    /// conversation that produced this version is retrieved through it. Optional and null-omitting: versions
+    /// published before it, with history off, or with no turn to archive have no key. It sits on the envelope, so
+    /// the definition's bytes and hash are untouched.
+    /// </summary>
+    [JsonPropertyName("designTurnIds")]
+    public IReadOnlyList<string>? DesignTurnIds { get; init; }
 }
 
 /// <summary>Current version pointer (always one per workflow).</summary>
@@ -340,6 +349,16 @@ public sealed record DesignTurnDocument
     public string? ConflictSummary { get; init; } // If outcome is "conflict"
     [JsonPropertyName("mentions")]
     public IReadOnlyList<ValidatedMention>? Mentions { get; init; } // S9.33: doc 14 §8a resource mentions, server-validated
+    /// <summary>
+    /// S13.383 (doc 14 §9): the version that archives this turn, stamped by the approval that publishes it while the
+    /// deployment keeps design conversations; null while the turn is unarchived and always with history off. The
+    /// version's <see cref="DefinitionVersionDocument.DesignTurnIds"/> is the authoritative reference: the stamp is
+    /// written just before the publish write, so a publish that then fails leaves it naming a version that does not
+    /// list the turn, until an approval archives the turn again. Optional and null-omitting, so an unstamped turn's
+    /// bytes are what they were before the member existed.
+    /// </summary>
+    [JsonPropertyName("publishedVersion")]
+    public int? PublishedVersion { get; init; }
 }
 
 /// <summary>A page of workflow catalogue entries for the A1 listing (doc 20).</summary>

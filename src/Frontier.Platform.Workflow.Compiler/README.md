@@ -25,9 +25,11 @@ Three things live here:
   it fails, and calling it throws.
 - **The design agent.** The conversational protocol that turns a designer's plain-language
   request into a proposed definition, validates it, and repairs it when validation fails.
-  Its turns are kept with the draft. A deployment that must not retain design conversations sets
+  Its turns are kept with the draft. Approving a publish archives every turn no earlier version
+  references: each is stamped `publishedVersion` and the version lists them in `designTurnIds`
+  (ADR-PA58). A deployment that must not retain design conversations sets
   `ChatDesigner:HistoryEnabled` to `false`, and approving a publish then drops every turn but the
-  welcome turn, before the version is written.
+  welcome turn, before the version is written, and archives none. No turn carries a TTL.
 
 ## Install
 
