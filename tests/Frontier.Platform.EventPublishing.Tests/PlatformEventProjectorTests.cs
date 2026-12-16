@@ -112,4 +112,35 @@ public sealed class PlatformEventProjectorTests
     [Fact]
     public void Project_MalformedFact_ThrowsContractViolation() =>
         Assert.Throws<ContractViolationException>(() => EventSamples.Projector(EventSamples.Options()).Project(EventSamples.NodeFact() with { NodeId = null }));
+
+    [Fact]
+    public void Project_RegistryFactWithRegistryEventsOff_YieldsNothing() =>
+        Assert.Empty(EventSamples.Projector(EventSamples.Options(statusEvents: true, registryEvents: false)).Project(EventSamples.RegistryFact()));
+
+    [Fact]
+    public void Project_RegistryFact_PassesTheTransitionThroughAsARegistryEvent()
+    {
+        var platformEvent = Assert.Single(EventSamples.Projector(EventSamples.Options()).Project(EventSamples.RegistryFact()));
+
+        Assert.Equal(("frontier.registry.active", PlatformEventClass.RegistryLifecycle), (platformEvent.EventType, platformEvent.EventClass));
+        Assert.Equal(EventSamples.RecordedAt, platformEvent.OccurredAtUtc);
+        Assert.Null(platformEvent.EngagementId);
+        Assert.Null(platformEvent.Status);
+    }
+
+    [Fact]
+    public void Project_RegistryEvent_CarriesTheRecordTransitionAndActorAndNoExecutionReference()
+    {
+        var provenance = Assert.Single(EventSamples.Projector(EventSamples.Options()).Project(EventSamples.RegistryFact())).Provenance;
+
+        Assert.Equal(("io.frontier.demo/triage-agent", "1.0", RegistryTransition.Active, "4b8f0c2e-7d1a-4e5b-9c3f-2a6d8e1f0b7c"), (provenance.RecordId, provenance.RecordVersion, provenance.Transition, provenance.ActedBy));
+        Assert.Equal<object?>([null, null, null, null, null], [provenance.ExecutionId, provenance.WorkflowId, provenance.DefinitionVersion, provenance.DefinitionHash, provenance.NodeId]);
+    }
+
+    [Theory]
+    [InlineData("registered", "frontier.registry.registered")]
+    [InlineData("active", "frontier.registry.active")]
+    [InlineData("retired", "frontier.registry.retired")]
+    public void Project_EachRegistryTransition_NamesItsEventType(string transition, string eventType) =>
+        Assert.Equal(eventType, Assert.Single(EventSamples.Projector(EventSamples.Options()).Project(EventSamples.RegistryFact() with { Transition = RegistryTransition.FromName(transition) })).EventType);
 }

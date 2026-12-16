@@ -51,6 +51,10 @@ public sealed class EventGridPublisherTests
     public void Subject_StatusEvent_StopsAtTheExecution() =>
         Assert.Equal("engagements/eng-1/executions/run-7", CloudEventMapper.Subject(PlatformEventContractTests.StatusEvent()));
 
+    [Fact]
+    public void Subject_RegistryEvent_NamesTheRecordVersionNotAnExecution() =>
+        Assert.Equal("registry/io.frontier.demo/triage-agent/versions/1.0", CloudEventMapper.Subject(PlatformEventContractTests.RegistryEvent()));
+
     private static EventGridPlatformEventPublisher Publisher(RecordingSender sender) =>
         new(sender, Options.Create(EventSamples.Options()));
 }

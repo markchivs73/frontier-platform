@@ -7,7 +7,7 @@ namespace Frontier.Platform.EventPublishing;
 /// </summary>
 internal static class MappingRules
 {
-    /// <summary>The event-type prefix reserved for the lifecycle pass-through class.</summary>
+    /// <summary>The event-type prefix reserved for the platform's lifecycle pass-through classes (execution status and registry lifecycle).</summary>
     internal const string ReservedPrefix = "frontier.";
 
     /// <summary>A business event name: dotted lowercase segments, outside the reserved prefix.</summary>

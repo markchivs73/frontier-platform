@@ -337,9 +337,11 @@ var eventConfiguration = new ConfigurationBuilder()
     })
     .Build();
 var smokePublisher = new SmokeEventPublisher();
+var smokeDeadLetter = new SmokeDeadLetter();
 using var eventProvider = new ServiceCollection()
     .AddSingleton(typeof(Microsoft.Extensions.Logging.ILogger<>), typeof(Microsoft.Extensions.Logging.Abstractions.NullLogger<>))
     .AddSingleton<IPlatformEventPublisher>(smokePublisher)
+    .AddSingleton<IRecordedFactDeadLetter>(smokeDeadLetter)
     .AddFrontierEventPublishing(eventConfiguration)
     .BuildServiceProvider();
 await eventProvider.GetRequiredService<IRecordedFactSink>().AcceptAsync(
@@ -354,6 +356,12 @@ await eventProvider.GetRequiredService<IRecordedFactSink>().AcceptAsync(
         DefinitionVersion = 1,
         DefinitionHash = "sha256:smoke",
         Status = ExecutionStatus.Completed,
+    },
+    new RecordedFact
+    {
+        FactId = "smoke-fact-malformed",
+        Kind = RecordedFactKind.ExecutionStatus,
+        OccurredAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
     }],
     CancellationToken.None);
 if (smokePublisher.Published is not [{ EventType: "frontier.execution.completed" }])
@@ -361,6 +369,11 @@ if (smokePublisher.Published is not [{ EventType: "frontier.execution.completed"
     throw new InvalidOperationException("The recorded completion did not publish exactly one frontier.execution.completed event.");
 }
 
-Console.WriteLine($"  event publishing: {smokePublisher.Published[0].EventType} through a consumer-supplied publisher; envelope in the kernel");
+if (smokeDeadLetter.FactIds is not ["smoke-fact-malformed"])
+{
+    throw new InvalidOperationException("The malformed fact was not dead-lettered through the consumer-supplied port.");
+}
+
+Console.WriteLine($"  event publishing: {smokePublisher.Published[0].EventType} through a consumer-supplied publisher, a malformed fact dead-lettered; envelope in the kernel");
 Console.WriteLine();
 Console.WriteLine("PASS - all fourteen packages restored, loaded and registered.");

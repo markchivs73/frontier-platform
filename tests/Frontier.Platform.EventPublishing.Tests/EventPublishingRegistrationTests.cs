@@ -21,12 +21,31 @@ public sealed class EventPublishingRegistrationTests
     [Fact]
     public void AddFrontierEventPublishing_ResolvesTheSinkOverAFakeSender()
     {
-        var services = new ServiceCollection().AddSingleton(typeof(ILogger<>), typeof(NullLogger<>)).AddSingleton<IEventGridSender, RecordingSender>();
+        var services = new ServiceCollection().AddSingleton(typeof(ILogger<>), typeof(NullLogger<>)).AddSingleton<IEventGridSender, RecordingSender>().AddSingleton<IRecordedFactDeadLetter, RecordingDeadLetter>();
 
         using var provider = services.AddFrontierEventPublishing(Configuration(Valid())).BuildServiceProvider();
 
         Assert.IsType<RecordedFactSink>(provider.GetRequiredService<IRecordedFactSink>());
         Assert.IsType<EventGridPlatformEventPublisher>(provider.GetRequiredService<IPlatformEventPublisher>());
+    }
+
+    [Fact]
+    public void AddFrontierEventPublishing_NoDeadLetterRegistered_TheSinkDoesNotResolve()
+    {
+        var services = new ServiceCollection().AddSingleton(typeof(ILogger<>), typeof(NullLogger<>)).AddSingleton<IEventGridSender, RecordingSender>();
+
+        using var provider = services.AddFrontierEventPublishing(Configuration(Valid())).BuildServiceProvider();
+
+        var thrown = Assert.Throws<InvalidOperationException>(provider.GetRequiredService<IRecordedFactSink>);
+        Assert.Contains(nameof(IRecordedFactDeadLetter), thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddFrontierEventPublishing_RegistryEventsUnset_AreOff()
+    {
+        using var provider = new ServiceCollection().AddFrontierEventPublishing(Configuration(Valid())).BuildServiceProvider();
+
+        Assert.False(provider.GetRequiredService<IOptions<EventPublishingOptions>>().Value.PublishRegistryLifecycleEvents);
     }
 
     [Fact]
