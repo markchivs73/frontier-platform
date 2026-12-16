@@ -1,1 +1,21 @@
 #nullable enable
+*REMOVED*Frontier.Platform.Hitl.IApprovalStore.EscalateAsync(string! engagementId, string! approvalId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Frontier.Platform.Hitl.ApprovalTransitionResult!>!
+Frontier.Platform.Hitl.ApprovalEscalation
+Frontier.Platform.Hitl.ApprovalEscalation.ApplyTo(Frontier.Platform.Hitl.ApprovalRequest! request) -> Frontier.Platform.Hitl.ApprovalRequest!
+Frontier.Platform.Hitl.ApprovalEscalation.ApprovalEscalation(System.Collections.Generic.IReadOnlyList<string!>! toRoles, System.DateTime atUtc) -> void
+Frontier.Platform.Hitl.ApprovalEscalation.AtUtc.get -> System.DateTime
+Frontier.Platform.Hitl.ApprovalEscalation.ToRoles.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Frontier.Platform.Hitl.ApprovalRequest.EscalatedAtUtc.get -> System.DateTime?
+Frontier.Platform.Hitl.ApprovalRequest.EscalatedAtUtc.init -> void
+Frontier.Platform.Hitl.ApprovalRequest.EscalatedToRoles.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Frontier.Platform.Hitl.ApprovalRequest.EscalatedToRoles.init -> void
+Frontier.Platform.Hitl.ApprovalRequest.EscalationTrigger.get -> Frontier.Platform.Hitl.EscalationTrigger?
+Frontier.Platform.Hitl.ApprovalRequest.EscalationTrigger.init -> void
+Frontier.Platform.Hitl.EscalationTrigger
+Frontier.Platform.Hitl.IApprovalChangeFeed
+Frontier.Platform.Hitl.IApprovalChangeFeed.ReadChangesAsync(System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<Frontier.Platform.Hitl.ApprovalRequest!>!
+Frontier.Platform.Hitl.IApprovalStore.EscalateAsync(string! engagementId, string! approvalId, Frontier.Platform.Hitl.ApprovalEscalation! escalation, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Frontier.Platform.Hitl.ApprovalTransitionResult!>!
+Frontier.Platform.Hitl.IEscalationRouteResolver
+Frontier.Platform.Hitl.IEscalationRouteResolver.ResolveAsync(Frontier.Platform.Hitl.ApprovalRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string!>!>!
+static readonly Frontier.Platform.Hitl.EscalationTrigger.Approver -> Frontier.Platform.Hitl.EscalationTrigger!
+static readonly Frontier.Platform.Hitl.EscalationTrigger.Timeout -> Frontier.Platform.Hitl.EscalationTrigger!

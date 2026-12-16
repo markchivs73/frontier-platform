@@ -86,20 +86,9 @@ public sealed class ApprovalStatusTransitionsTests
     }
 
     [Fact]
-    public void Escalate_ReopensTheRequestWithoutTheEscalateDecision()
-    {
-        var decided = Decided(DecisionKind.Escalate);
-
-        var escalated = ApprovalStatusTransitions.Escalate(decided);
-
-        Assert.Equal(decided with { Status = ApprovalRequestStatus.Escalated, Decision = null }, escalated);
-    }
-
-    [Fact]
     public void NullRequest_Throws()
     {
         Assert.Throws<ArgumentNullException>(() => ApprovalStatusTransitions.CanEscalate(null!));
-        Assert.Throws<ArgumentNullException>(() => ApprovalStatusTransitions.Escalate(null!));
         Assert.Throws<ArgumentNullException>(() => ApprovalStatusTransitions.CanWithdraw(null!));
     }
 

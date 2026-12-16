@@ -97,11 +97,19 @@ public sealed class ApprovalLifecycleTests
         var pending = HitlFixtures.PendingRequest();
         var documents = new ScriptedApprovalDocuments(pending);
 
-        var result = await new ApprovalLifecycle(documents).EscalateAsync(Engagement, pending.Id, CancellationToken.None);
+        var result = await new ApprovalLifecycle(documents).EscalateAsync(Engagement, pending.Id, HitlFixtures.Escalation("workflow-admin"), CancellationToken.None);
 
         Assert.Equal(ApprovalTransitionOutcome.Applied, result.Outcome);
         Assert.Equal(ApprovalRequestStatus.Escalated, documents.Stored!.Status);
+        Assert.Equal(["workflow-admin"], documents.Stored.EscalatedToRoles!);
+        Assert.Equal(HitlFixtures.EscalatedAtUtc, documents.Stored.EscalatedAtUtc);
+        Assert.Equal(EscalationTrigger.Timeout, documents.Stored.EscalationTrigger);
+        Assert.Equal(["v1"], documents.ReplaceVersions);
     }
+
+    [Fact]
+    public async Task EscalateAsync_NullEscalation_Throws() =>
+        await Assert.ThrowsAsync<ArgumentNullException>(() => new ApprovalLifecycle(new ScriptedApprovalDocuments(null)).EscalateAsync(Engagement, "a", null!, CancellationToken.None));
 
     [Fact]
     public async Task EscalateAsync_WithdrawnRequest_IsRefusedWithoutWriting()
@@ -109,7 +117,7 @@ public sealed class ApprovalLifecycleTests
         var withdrawn = ApprovalStatusTransitions.Withdraw(HitlFixtures.PendingRequest(), Actor, Reason);
         var documents = new ScriptedApprovalDocuments(withdrawn);
 
-        var result = await new ApprovalLifecycle(documents).EscalateAsync(Engagement, withdrawn.Id, CancellationToken.None);
+        var result = await new ApprovalLifecycle(documents).EscalateAsync(Engagement, withdrawn.Id, HitlFixtures.Escalation("workflow-admin"), CancellationToken.None);
 
         Assert.Equal(ApprovalTransitionOutcome.Refused, result.Outcome);
         Assert.Same(withdrawn, documents.Stored);

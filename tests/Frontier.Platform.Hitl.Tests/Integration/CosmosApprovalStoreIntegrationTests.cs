@@ -221,7 +221,7 @@ public sealed class CosmosApprovalStoreIntegrationTests : IAsyncLifetime, IDispo
         await store.UpsertAsync(request, CancellationToken.None);
         await store.WithdrawAsync(request.EngagementId, request.Id, "user:manager-1", "Parked run.", CancellationToken.None);
 
-        var result = await store.EscalateAsync(request.EngagementId, request.Id, CancellationToken.None);
+        var result = await store.EscalateAsync(request.EngagementId, request.Id, HitlFixtures.Escalation(), CancellationToken.None);
 
         Assert.Equal(ApprovalTransitionOutcome.Refused, result.Outcome);
         var stored = (await ((IApprovalDocuments)store).ReadAsync(request.EngagementId, request.Id, CancellationToken.None))!.Request;
@@ -237,7 +237,7 @@ public sealed class CosmosApprovalStoreIntegrationTests : IAsyncLifetime, IDispo
         var escalate = ApprovalDecisionTransitionTests.DecisionFor(request) with { Kind = DecisionKind.Escalate };
         await store.DecideAsync(request.EngagementId, request.Id, escalate, CancellationToken.None);
 
-        var result = await store.EscalateAsync(request.EngagementId, request.Id, CancellationToken.None);
+        var result = await store.EscalateAsync(request.EngagementId, request.Id, HitlFixtures.Escalation(), CancellationToken.None);
         var approve = await store.DecideAsync(request.EngagementId, request.Id, ApprovalDecisionTransitionTests.DecisionFor(request), CancellationToken.None);
 
         Assert.Equal(ApprovalTransitionOutcome.Applied, result.Outcome);
@@ -252,10 +252,61 @@ public sealed class CosmosApprovalStoreIntegrationTests : IAsyncLifetime, IDispo
         await store.UpsertAsync(request, CancellationToken.None);
         await store.DecideAsync(request.EngagementId, request.Id, ApprovalDecisionTransitionTests.DecisionFor(request), CancellationToken.None);
 
-        var result = await store.EscalateAsync(request.EngagementId, request.Id, CancellationToken.None);
+        var result = await store.EscalateAsync(request.EngagementId, request.Id, HitlFixtures.Escalation(), CancellationToken.None);
 
         Assert.Equal(ApprovalTransitionOutcome.Refused, result.Outcome);
         Assert.Equal(DecisionKind.Approve, result.Request!.Decision!.Kind);
+    }
+
+    /// <summary>S13.245 D3: the route, the time and the trigger are stored with the escalation and read back as written; a retried escalation keeps the first stamp.</summary>
+    [Fact]
+    public async Task EscalateAsync_WithARoute_StoresTheRouteTimeAndTrigger_AndARetryKeepsTheFirstStamp()
+    {
+        var request = NewRequest("eng-escalate-routed");
+        await store.UpsertAsync(request, CancellationToken.None);
+
+        var first = await store.EscalateAsync(request.EngagementId, request.Id, HitlFixtures.Escalation("workflow-admin"), CancellationToken.None);
+        await store.EscalateAsync(request.EngagementId, request.Id, new ApprovalEscalation(["someone-else"], HitlFixtures.EscalatedAtUtc.AddMinutes(5)), CancellationToken.None);
+
+        var stored = (await ((IApprovalDocuments)store).ReadAsync(request.EngagementId, request.Id, CancellationToken.None))!.Request;
+        Assert.Equal(ApprovalTransitionOutcome.Applied, first.Outcome);
+        Assert.Equal(["workflow-admin"], stored.EscalatedToRoles!);
+        Assert.Equal(HitlFixtures.EscalatedAtUtc, stored.EscalatedAtUtc);
+        Assert.Equal(EscalationTrigger.Timeout, stored.EscalationTrigger);
+    }
+
+    /// <summary>S13.245 D4: the approvals change feed carries an escalation, a replace, to a reader that started before it.</summary>
+    [Fact]
+    public async Task ChangeFeed_ReadingBeforeAnEscalation_YieldsTheEscalatedRequest()
+    {
+        var request = NewRequest($"eng-{Guid.NewGuid():N}");
+        var feed = new CosmosApprovalChangeFeed(client, Options.Create(new CosmosOptions { Database = DatabaseId }));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var reading = Task.Run(async () => await FirstEscalatedAsync(feed, request.EngagementId, cts.Token));
+        await Task.Delay(TimeSpan.FromSeconds(2)); // the feed fixes "now" on its first read
+
+        await store.UpsertAsync(request, CancellationToken.None);
+        await store.EscalateAsync(request.EngagementId, request.Id, HitlFixtures.Escalation("workflow-admin"), CancellationToken.None);
+        var escalated = await reading;
+        await cts.CancelAsync();
+
+        Assert.Equal(request.Id, escalated.Id);
+        Assert.Equal(["workflow-admin"], escalated.EscalatedToRoles!);
+        Assert.Equal(HitlFixtures.EscalatedAtUtc, escalated.EscalatedAtUtc);
+    }
+
+    /// <summary>The first escalated request of <paramref name="engagementId"/> the feed yields.</summary>
+    private static async Task<ApprovalRequest> FirstEscalatedAsync(CosmosApprovalChangeFeed feed, string engagementId, CancellationToken cancellationToken)
+    {
+        await foreach (var change in feed.ReadChangesAsync(cancellationToken))
+        {
+            if (change.EngagementId == engagementId && change.Status == ApprovalRequestStatus.Escalated)
+            {
+                return change;
+            }
+        }
+
+        throw new InvalidOperationException("The feed ended without the escalation.");
     }
 
     private static ApprovalRequest NewRequest(string engagementId) =>
@@ -281,7 +332,7 @@ public sealed class CosmosApprovalStoreIntegrationTests : IAsyncLifetime, IDispo
         await DecidedAsync("eng-decided-by-a", "oid-me", DecisionKind.Approve, since.AddMilliseconds(-1));
         await DecidedAsync("eng-decided-by-b", "oid-someone-else", DecisionKind.Approve, since.AddHours(1));
         var reopened = await DecidedAsync("eng-decided-by-c", "oid-me", DecisionKind.Escalate, since.AddHours(1));
-        await store.EscalateAsync(reopened.EngagementId, reopened.Id, CancellationToken.None);
+        await store.EscalateAsync(reopened.EngagementId, reopened.Id, HitlFixtures.Escalation(), CancellationToken.None);
         await store.UpsertAsync(NewRequest("eng-decided-by-a"), CancellationToken.None);
 
         var results = await queries.GetDecidedByAsync("oid-me", since, CancellationToken.None);

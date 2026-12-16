@@ -4300,6 +4300,74 @@ left to the build or did not specify; they are built, but **not frozen**.
 Release: **minor, additive**. A new package (the fourteenth); two types move assembly with forwards, unchanged names and
 unchanged bytes; no member is removed. CI's package count and the smoke consumer now expect fourteen.
 
+## ADR-PA57 — an escalation records where it was routed, and the approvals container has a change feed
+
+Consumer task S13.245 (the approvals inbox), platform half. Decided in the consumer's S13 triage of 2026-11-24
+(accepted block: "Brief's recommendations"), the consumer's DESIGN-DECISIONS § S13.245, from its brief
+`docs/state/proposals/S13.245-approvals-inbox.md`: **D2 = A, D3 = A, D4 = A, D6 = A**. **D5 = A** (Mark,
+2026-12-11): expiry is computed at read time in the consumer only, so there is **no** `ExpireAsync` here and
+`expired` stays unwritten.
+
+**Why.** An escalation changed only a status label. It routed to nobody, recorded no target or time, and wrote
+nothing the API could see, because only the worker writes the `approvals` document and an escalation writes no
+snapshot.
+
+**Decision.**
+1. *D3: the route is stamped on the request.* `ApprovalRequest` gains `escalated_to_roles` (order 14),
+   `escalated_at_utc` (15) and `escalation_trigger` (16, `EscalationTrigger`: `timeout` | `approver`), all optional.
+   `EscalateApprovalActivity` asks the new consumer-owned port `IEscalationRouteResolver` for the roles, takes the time
+   from `TimeProvider`, and passes both as an `ApprovalEscalation` to `IApprovalStore.EscalateAsync`. The trigger is
+   read from the stored request inside the guarded write: one holding the approver's own `escalate` decision is
+   `approver`, any other is `timeout`. A request already `escalated` is left unchanged, so a retried activity
+   converges on the first stamp. An approver escalating a request the timer already escalated re-stamps it with
+   theirs, so the fields describe the latest escalation. Principals are still resolved at decision time; the stamp
+   is roles. The orchestrator body is untouched, so no history changes and no generation moves.
+2. *D2: the shape is a list of roles, and configuration is the consumer's.* The port answers a list, stored as
+   `escalated_to_roles`, so per-role overrides (the brief's option B) can be added later without a migration. Escalation
+   routing is deployment configuration (consumer doc 14 §5, doc 15 §9), so the platform asks and does not decide:
+   `AddFrontierHitl` registers a default, `NoEscalationRoute`, that answers no route, only when no resolver is
+   registered (`TryAdd`), and the consumer registers its own over its `notifications.escalation.afterTimeout`.
+3. *D6: no route still escalates.* With no roles, `escalated_to_roles` is omitted (not `[]`), and the status, time
+   and trigger are still written. A timed-out gate is SLA-breached whether or not a route exists (consumer doc 06 §7),
+   and an approver's `escalate` that reached the activity must still re-open the request, or it would stay `decided`
+   with nobody able to answer it. Hiding Escalate and the 409 `no_escalation_route` are the consumer's, through the
+   same port.
+4. *D4: a pull-model change feed.* `IApprovalChangeFeed.ReadChangesAsync` yields every `approvals` write from now, in
+   its current version, with no leases (`ChangeFeedStartFrom.Now`, latest-version mode, which includes replaces), the
+   shape of the consumer's snapshot feed (its S13.126). It is a notification, not a log, and it carries every write; a
+   reader that announces escalations keys them on the request id and `escalated_at_utc`. `AddFrontierHitl` registers it.
+5. *The clock.* `AddFrontierWorkflowOrchestration` registers `TimeProvider.System` only when the host has none
+   (`TryAdd`, as `AddFrontierResilience` does).
+
+**Surface.** `hitl!` and `orchestration!` under the 0.x rule (a minor release), as ADR-PA49 and #212 were:
+`IApprovalStore.EscalateAsync` takes an `ApprovalEscalation` (changed in place, `*REMOVED*` marker), so every
+implementation changes (the consumer's four doubles), and `EscalateApprovalActivity`'s constructor takes the port and
+a `TimeProvider` (the container builds it; nothing in the consumer constructs it). Additive: `ApprovalEscalation`,
+`EscalationTrigger`, `IEscalationRouteResolver`, `IApprovalChangeFeed` and the three optional members. The
+`EscalateApprovalActivity` input and output and the `RequestApprovalActivity` output shapes each grow by the three
+optional members (snapshot regenerated, additive). New golden `approval_request_escalated.json`; the pre-change
+golden `approval_request_pending.json` is byte-identical.
+
+**Replay.** Activity internals and an optional output member only (ADR-E15 floor). A history recorded before this
+release replays the same calls, and its recorded `ApprovalRequest` outputs read the new members as null.
+
+**What the consumer does.** After bumping: implement `IEscalationRouteResolver` from its configuration and register
+it; implement the new `EscalateAsync` on its doubles; take the union of `approver_roles` and `escalated_to_roles` in
+the decide check, the inbox and the unroutable-gate scan; read `IApprovalChangeFeed` in the API to send
+`ApprovalEscalated`; and the D6 button and 409 (brief §5, steps 4–7).
+
+*Proposed (run 6) — pending Mark:*
+- (a) No route omits `escalated_to_roles` rather than writing `[]`. Alternative: write `[]`, so "routed to nobody"
+  and "escalated before this release" differ on the wire (both are told apart today by `escalated_at_utc`).
+- (b) The platform default `NoEscalationRoute` is registered (D3's "default implementation returns none"), so a
+  consumer that forgets to register its resolver escalates without a route rather than failing to start.
+  Alternative: no default, and a boot check (as `IHostBuildStamp`, ADR-PA44) that fails startup without one; the
+  orchestration extension's "never a default for a deployment fact" rule leans that way.
+- (c) A re-escalation by the approver after the timer overwrites the earlier stamp (latest escalation wins).
+  Alternative: keep the first and add a history list; nothing in the brief asks for the history.
+- (d) A resolver failure fails the activity, which the `storage` profile retries and which then fails the run as a
+  store failure would. Alternative: escalate without a route on a resolver failure and log it.
+
 ## Consumer S13.328 (a2) — a lost compensation is contained, not repaired (2026-11-25 run 3; triage 2026-11-24, accepted block)
 
 `MappingGovernanceService` and `RoleDefinitionGovernanceService` called `IMappingDecisionRecorder.RecordCompensationAsync` unguarded, at eight places. Four of them were `catch { compensate; throw; }` and four were lost races that retry. A recorder whose compensation threw therefore replaced the store's failure, or aborted the retry. The consumer's own recorder already contained the failure (consumer S13.326), but the port did not require it.

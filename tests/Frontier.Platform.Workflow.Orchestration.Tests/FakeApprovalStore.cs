@@ -46,12 +46,18 @@ internal sealed class FakeApprovalStore : IApprovalStore
         Transition(engagementId, approvalId, r => r.Status == ApprovalRequestStatus.Pending || r.Status == ApprovalRequestStatus.Escalated, r => r with { Status = ApprovalRequestStatus.Withdrawn, WithdrawnBy = withdrawnBy, WithdrawalReason = withdrawalReason });
 
     /// <inheritdoc />
-    public Task<ApprovalTransitionResult> EscalateAsync(string engagementId, string approvalId, CancellationToken cancellationToken) =>
-        Transition(
+    public Task<ApprovalTransitionResult> EscalateAsync(string engagementId, string approvalId, ApprovalEscalation escalation, CancellationToken cancellationToken)
+    {
+        Escalations.Add(escalation);
+        return Transition(
             engagementId,
             approvalId,
             r => r.Status == ApprovalRequestStatus.Pending || r.Status == ApprovalRequestStatus.Escalated || (r.Status == ApprovalRequestStatus.Decided && r.Decision?.Kind == DecisionKind.Escalate),
-            r => r with { Status = ApprovalRequestStatus.Escalated, Decision = null });
+            escalation.ApplyTo);
+    }
+
+    /// <summary>Every escalation passed to <see cref="EscalateAsync"/>, in order.</summary>
+    internal List<ApprovalEscalation> Escalations { get; } = [];
 
     /// <summary>The single stored request's guarded transition, mirroring the Cosmos store's rules.</summary>
     private Task<ApprovalTransitionResult> Transition(string engagementId, string approvalId, Func<ApprovalRequest, bool> canApply, Func<ApprovalRequest, ApprovalRequest> apply)
