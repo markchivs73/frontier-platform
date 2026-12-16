@@ -154,6 +154,17 @@ contract, such as `frontier/gate-decision/1.0`, comes from the engine; everythin
 different ref stops the publish before the proposal is approved. A definition that names only CLR
 contracts embeds nothing.
 
+## Approval needs a passing test run
+
+Every sandbox run records `definitionHash` on its `TestRunDocument`: the hash of the draft it
+started from, computed by `IDefinitionCompiler.ComputeDefinitionHash` as publish computes it.
+`ApproveAsync` refuses a revision that has no passing run with `PublishEvidenceMissingException`,
+an `InvalidOperationException` naming the proposal and the hash a run had to carry. Nothing is
+written. A run passes when its status is `completed` and it succeeded, in either gate mode, and it
+completed in the last 7 days (the sandbox retention). It binds by hash, or by draft revision if it
+was started before the hash was stamped. The check runs after the distinct-approver, revision and
+report checks and before re-validation (ADR-PA57). It is unconditional: there is no setting.
+
 ## Approval validates again, and writes once
 
 `ApproveAsync` runs `IDefinitionCompiler.ValidateAsync` over the proposed revision again, so the

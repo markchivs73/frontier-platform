@@ -1,1 +1,10 @@
 #nullable enable
+Frontier.Platform.Workflow.Compiler.PublishEvidenceMissingException
+Frontier.Platform.Workflow.Compiler.PublishEvidenceMissingException.DefinitionHash.get -> string?
+Frontier.Platform.Workflow.Compiler.PublishEvidenceMissingException.ProposalId.get -> string?
+Frontier.Platform.Workflow.Compiler.PublishEvidenceMissingException.PublishEvidenceMissingException() -> void
+Frontier.Platform.Workflow.Compiler.PublishEvidenceMissingException.PublishEvidenceMissingException(string! message) -> void
+Frontier.Platform.Workflow.Compiler.PublishEvidenceMissingException.PublishEvidenceMissingException(string! message, System.Exception! innerException) -> void
+Frontier.Platform.Workflow.Compiler.PublishEvidenceMissingException.PublishEvidenceMissingException(string! proposalId, string! definitionHash) -> void
+Frontier.Platform.Workflow.Compiler.Storage.TestRunDocument.DefinitionHash.get -> string?
+Frontier.Platform.Workflow.Compiler.Storage.TestRunDocument.DefinitionHash.init -> void

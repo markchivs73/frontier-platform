@@ -98,7 +98,7 @@ public sealed class ProposalTitleAndSummaryIntegrationTests : IAsyncLifetime, ID
         return new DefinitionLifecycleService(_store!, compiler.Object, embedder.Object, new PublishGovernanceConfig());
     }
 
-    private static async Task<string> ProposeAsync(DefinitionLifecycleService lifecycle, string workflowId, string? title, string? summary)
+    private async Task<string> ProposeAsync(DefinitionLifecycleService lifecycle, string workflowId, string? title, string? summary)
     {
         var draft = await lifecycle.CreateDraftAsync(workflowId, null, "user:mark", CancellationToken.None);
         var report = new ValidationReport(
@@ -109,6 +109,7 @@ public sealed class ProposalTitleAndSummaryIntegrationTests : IAsyncLifetime, ID
             Findings: [],
             ResourceVersions: new Dictionary<string, string>());
         var proposal = await lifecycle.ProposePublishAsync(workflowId, draft.DraftRevision, report, "user:mark", title, summary, CancellationToken.None);
+        await _store!.PersistTestRunAsync(PassingTestRun.Of(workflowId, draft.DraftRevision), CancellationToken.None);
         return proposal.ProposalId;
     }
 }

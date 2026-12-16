@@ -265,7 +265,7 @@ public interface IDefinitionStore
         string draftRevision,
         CancellationToken ct);
 
-    // Test-run operations (ephemeral, advisory evidence)
+    // Test-run operations (ephemeral; a passing run is the evidence approval requires, S13.316)
     Task<TestRunDocument> PersistTestRunAsync(
         TestRunDocument testRun,
         CancellationToken ct);

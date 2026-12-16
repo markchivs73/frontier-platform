@@ -7,7 +7,8 @@ namespace Frontier.Platform.Workflow.Compiler;
 
 /// <summary>
 /// Sandbox test-run service: executes draft definitions in a fenced environment with cost ceiling and HITL gates.
-/// Doc 13 §5: test-runs are advisory evidence, not blocking. Supports auto-approve and interactive gate modes.
+/// Doc 13 §5: supports auto-approve and interactive gate modes. Each run records the hash of the draft it started
+/// from, and a passing run is the evidence <see cref="DefinitionLifecycleService.ApproveAsync"/> requires (S13.316).
 /// S9.85 (`docs/archive/S9-ASYNC-TESTRUN-PLAN.md`): <see cref="StartAsync"/> is asynchronous — it starts the real
 /// <c>GraphOrchestrator</c> run (S9.38a's <see cref="ITestRunExecutor"/> seam), persists the run document as
 /// <see cref="TestRunStatus.Running"/>, and returns immediately; the S9.38a bounded poll (1s/120s, which failed
@@ -61,9 +62,10 @@ public sealed class TestRunService : ITestRunService
             throw new InvalidOperationException($"No draft found for workflow {workflowId}");
 
         var now = DateTime.UtcNow;
+        var started = new StartedDraft(draft.DraftRevision, _compiler.ComputeDefinitionHash(draft.Definition));
         var findings = _compiler.ValidateStructural(draft.Definition);
         if (findings.Any(f => f.Severity == ValidationSeverity.Error))
-            return await PersistBlockedRunAsync(workflowId, draft.DraftRevision, request.GateMode, now, findings, ct);
+            return await PersistBlockedRunAsync(workflowId, started, request.GateMode, now, findings, ct);
 
         // A test run validates against the same pinned contracts a published run would (ADR-E27 D15).
         var definition = await _contracts.EmbedAsync(draft.Definition, ct);
@@ -76,7 +78,7 @@ public sealed class TestRunService : ITestRunService
             Success: false, NodeSteps: [], ErrorMessage: null,
             PausedAtGateId: null, GateKind: null, GateDecisions: [], FailureNodeId: null);
         await CreateRunDocumentAsync(
-            workflowId, testRunId, engagementId, draft.DraftRevision, request.GateMode, now,
+            workflowId, testRunId, engagementId, started, request.GateMode, now,
             TestRunStatus.Running, runningOutcome, completedAtUtc: null, findings, ct);
 
         return new TestRunHandle { TestRunId = testRunId, WorkflowId = workflowId, StartedAtUtc = now };
@@ -226,7 +228,7 @@ public sealed class TestRunService : ITestRunService
     }
 
     private async Task<TestRunHandle> PersistBlockedRunAsync(
-        string workflowId, string draftRevision, TestRunGateMode gateMode, DateTime now,
+        string workflowId, StartedDraft started, TestRunGateMode gateMode, DateTime now,
         IReadOnlyList<ValidationFinding> findings, CancellationToken ct)
     {
         // Never scheduled, so this is not an instance id — a synthetic key the run document and
@@ -236,12 +238,12 @@ public sealed class TestRunService : ITestRunService
         var outcome = new TestRunOutcome(
             Success: false, NodeSteps: [], ErrorMessage: "Pure-tier validation failed",
             PausedAtGateId: null, GateKind: null, GateDecisions: [], FailureNodeId: null);
-        await CreateRunDocumentAsync(workflowId, blockedId, engagementId, draftRevision, gateMode, now, TestRunStatus.Failed, outcome, now, findings, ct);
+        await CreateRunDocumentAsync(workflowId, blockedId, engagementId, started, gateMode, now, TestRunStatus.Failed, outcome, now, findings, ct);
         return new TestRunHandle { TestRunId = blockedId, WorkflowId = workflowId, StartedAtUtc = now };
     }
 
     private async Task<TestRunDocument> CreateRunDocumentAsync(
-        string workflowId, string testRunId, string engagementId, string draftRevision, TestRunGateMode gateMode,
+        string workflowId, string testRunId, string engagementId, StartedDraft started, TestRunGateMode gateMode,
         DateTime startedAtUtc, string status, TestRunOutcome outcome, DateTime? completedAtUtc,
         IReadOnlyList<ValidationFinding> findings, CancellationToken ct)
     {
@@ -255,7 +257,8 @@ public sealed class TestRunService : ITestRunService
             WorkflowId = workflowId,
             TestRunId = testRunId,
             EngagementId = engagementId,
-            DraftRevision = draftRevision,
+            DraftRevision = started.DraftRevision,
+            DefinitionHash = started.DefinitionHash,
             StartedAtUtc = startedAtUtc,
             CompletedAtUtc = completedAtUtc,
             GateMode = gateMode.ToString(),
@@ -380,3 +383,9 @@ public sealed class TestRunService : ITestRunService
         return enriched;
     }
 }
+
+/// <summary>The draft a sandbox run started from: its revision and its definition hash (S13.316).</summary>
+/// <param name="DraftRevision">The draft revision the run started from.</param>
+/// <param name="DefinitionHash">The draft definition's hash, as publish computes it.</param>
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage(Justification = "Immutable record with compiler-generated equality")]
+internal sealed record StartedDraft(string DraftRevision, string DefinitionHash);

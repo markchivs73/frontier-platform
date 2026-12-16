@@ -228,7 +228,10 @@ public sealed record ValidationReportRef
     public required string DocumentId { get; init; }
 }
 
-/// <summary>Sandbox test-run document (ephemeral, 7-day TTL, advisory evidence only).</summary>
+/// <summary>
+/// Sandbox test-run document (ephemeral, 7-day TTL). A passing run of a revision is the evidence approval
+/// requires (consumer S13.244, enforced in the lifecycle by S13.316, ADR-PA57).
+/// </summary>
 [ExcludeFromCodeCoverage(Justification = "Storage POCO record with compiler-generated equality")]
 public sealed record TestRunDocument
 {
@@ -249,6 +252,11 @@ public sealed record TestRunDocument
     public string? EngagementId { get; init; }
     [JsonPropertyName("draftRevision")]
     public required string DraftRevision { get; init; }
+    // S13.316 (ADR-PA57): the hash of the draft definition the run started from, computed as publish computes
+    // it (JCS over the canonical bytes, the hash field blank). Approval binds a run to the proposal by it.
+    // Optional: a document written before this field has none and binds by draftRevision (7-day TTL).
+    [JsonPropertyName("definitionHash")]
+    public string? DefinitionHash { get; init; }
     [JsonPropertyName("startedAtUtc")]
     public required DateTime StartedAtUtc { get; init; }
     [JsonPropertyName("completedAtUtc")]
