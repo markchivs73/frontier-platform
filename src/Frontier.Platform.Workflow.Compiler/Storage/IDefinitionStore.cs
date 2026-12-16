@@ -88,8 +88,8 @@ public interface IDefinitionStore
     /// Stamps each of <paramref name="turnIds"/> in <paramref name="workflowId"/>'s design conversation with
     /// <paramref name="publishedVersion"/> (consumer S13.383, doc 14 §9), changing no other field of the turn. Called
     /// by <see cref="DefinitionLifecycleService.ApproveAsync"/> before the publish write when
-    /// <see cref="ChatDesignerHistoryOptions.HistoryEnabled"/> is on. A turn that no longer exists is skipped, and
-    /// stamping a turn again overwrites its stamp.
+    /// <see cref="ChatDesignerHistoryOptions.HistoryEnabled"/> is on. A turn that no longer exists, or that belongs to
+    /// another workflow's conversation, is skipped, and stamping a turn again overwrites its stamp.
     /// </summary>
     /// <remarks>
     /// The default implementation reads each turn with <see cref="GetDesignTurnAsync"/> and writes it back with
@@ -103,7 +103,7 @@ public interface IDefinitionStore
         ArgumentNullException.ThrowIfNull(turnIds);
         foreach (var id in turnIds)
         {
-            if (await GetDesignTurnAsync(id, ct).ConfigureAwait(false) is { } turn)
+            if (await GetDesignTurnAsync(id, ct).ConfigureAwait(false) is { } turn && turn.WorkflowId == workflowId)
                 await PersistDesignTurnAsync(turn with { PublishedVersion = publishedVersion }, ct).ConfigureAwait(false);
         }
     }

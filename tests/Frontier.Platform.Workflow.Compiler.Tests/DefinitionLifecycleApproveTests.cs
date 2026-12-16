@@ -567,6 +567,23 @@ public sealed class DefinitionLifecycleApproveTests
         VerifyPublished(d => d.DesignTurnIds == null);
     }
 
+    /// <summary>S13.383 (ADR-PA58): the turns are read and stamped only after the contracts are pinned, so a contract that cannot be pinned reads and stamps none.</summary>
+    [Fact]
+    public async Task ApproveAsync_HistoryEnabled_ContractPinningFails_ReadsAndStampsNoTurn()
+    {
+        ArrangeHappyPath(currentVersion: 1);
+        ArrangeTurns(0, 1);
+        var embedder = new Mock<IDefinitionContractEmbedder>();
+        embedder.Setup(e => e.EmbedAsync(It.IsAny<WorkflowDefinition>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("contract acme/x/1.0 is not registered"));
+        var service = new DefinitionLifecycleService(_store.Object, _compiler.Object, embedder.Object, null, new ChatDesignerHistoryOptions { HistoryEnabled = true });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ApproveAsync(ProposalId, "user:approver", CancellationToken.None));
+
+        _store.Verify(s => s.GetAllDesignTurnsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _store.Verify(s => s.StampDesignTurnsAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     /// <summary>S13.383: a stamp that fails publishes nothing, so the proposal stays in review for a re-run.</summary>
     [Fact]
     public async Task ApproveAsync_HistoryEnabled_StampFails_PublishesNothing()

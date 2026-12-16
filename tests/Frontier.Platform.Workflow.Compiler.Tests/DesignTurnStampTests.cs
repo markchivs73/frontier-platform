@@ -45,6 +45,18 @@ public sealed class DesignTurnStampTests
         Assert.Equal(3, (await store.GetDesignTurnAsync(DesignTurnFixture.Turn(1).Id, CancellationToken.None))!.PublishedVersion);
     }
 
+    /// <summary>A turn id from another workflow's conversation is skipped, as Cosmos's patch on the workflow partition skips it.</summary>
+    [Fact]
+    public async Task StampDesignTurnsAsync_Default_SkipsATurnOfAnotherWorkflow()
+    {
+        var foreign = DesignTurnFixture.Turn(1) with { Id = "wf-y:turn:1", WorkflowId = "wf-y" };
+        var store = StoreWith(foreign);
+
+        await ((IDefinitionStore)store).StampDesignTurnsAsync("wf-x", [foreign.Id], 3, CancellationToken.None);
+
+        Assert.Null((await store.GetDesignTurnAsync(foreign.Id, CancellationToken.None))!.PublishedVersion);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

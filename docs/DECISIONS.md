@@ -4397,7 +4397,16 @@ referenced a turn (ADR-PA51, *What existed*).
    writes it back with the stamp, so a store that does not override it keeps publishing (unlike
    `DeleteDesignConversationAsync`, it is on the default path). `CosmosDefinitionStore` overrides it with a patch
    of `/publishedVersion` per turn, so a concurrent write to a turn's other fields is kept; a turn deleted since it
-   was read is skipped.
+   was read is skipped. Both skip a turn id from another workflow's conversation: the default compares the turn's
+   `WorkflowId`, and the Cosmos patch runs on the workflow's partition, where such an id is not found.
+
+*What rests on what (verifier follow-up, run 6).* `publishedVersion` has no platform reader: it is a marker for the
+consumer (point 2), and nothing in the platform selects on it. That a turn id appears in at most one version's
+`designTurnIds` rests on two approvals of one workflow racing for the same version number, where the batch's
+create of `{workflowId}:v{n}` lets only one land (the version id's uniqueness in the partition); it is not checked
+across versions. "Nothing writes a `ttl` on any turn" rests on `DesignTurnDocument` having no `ttl` member and the
+Cosmos stamp patching only `/publishedVersion` (`CosmosDefinitionStoreDesignTurnTests`); no analyzer forbids adding
+one.
 
 **Not built: bounding an abandoned draft's unstamped turns.** The S13.383 entry asks for a housekeeping TTL "in
 both modes", and doc 14 §9 says unstamped turns of an abandoned draft "expire with a housekeeping TTL". The
