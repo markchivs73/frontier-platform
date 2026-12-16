@@ -31,6 +31,16 @@ public sealed class PlatformReferenceRulesTests
             $"Serialization should only reference Platform.Abstractions, not {name.Name}"));
     }
 
+    [Fact]
+    public void Serialization_DoesNotReferenceTheCosmosSdk()
+    {
+        // S13.386: CosmosReadRefusal takes plain values, not the SDK's exception, so Serialization stays free of the
+        // Cosmos SDK and every consumer of the canonical profile does not inherit it.
+        var referenced = GovernedAssemblies.ReferencedAssemblyNames(GovernedAssemblies.SerializationName);
+
+        Assert.DoesNotContain(referenced, name => name.Name!.StartsWith("Microsoft.Azure.Cosmos", StringComparison.Ordinal));
+    }
+
     [Theory]
     [MemberData(nameof(NonSerializationGovernanceLibraryNames))]
     public void GovernanceLibrary_OnlyReferencesAbstractionsAndSerializationAmongPlatformLibraries(string libraryName)

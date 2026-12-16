@@ -31,7 +31,7 @@ Only the composition root should call this. It binds and validates the `ModelRol
 (`Cosmos:Endpoint`, `Cosmos:Key`, `Cosmos:Database`), registers a `CosmosClient` wired to the
 shared `CanonicalProfile`, the role registry, the resolver, the mapping pinner, the mapping and
 role-definition governance services, and two boot invariants: `CosmosTopologyCheck` and
-`RoleCatalogueCheck`. The role-definition governance service is **scoped**, so it can take a scoped
+`RoleCatalogueCheck`. A 403 on a container read fails it with `CosmosReadRefusal`'s message (role, substatus, activity id), never the SDK's text. The role-definition governance service is **scoped**, so it can take a scoped
 contract catalogue; resolve it from a scope.
 
 ### The consumer supplies three ports

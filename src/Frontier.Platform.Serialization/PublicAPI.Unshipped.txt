@@ -78,3 +78,6 @@ static Frontier.Platform.Workflow.Model.PayloadRef.operator !=(Frontier.Platform
 static Frontier.Platform.Workflow.Model.PayloadRef.operator ==(Frontier.Platform.Workflow.Model.PayloadRef? left, Frontier.Platform.Workflow.Model.PayloadRef? right) -> bool (forwarded, contained in Frontier.Platform.Abstractions)
 static Frontier.Platform.Workflow.Model.TypedPayload.operator !=(Frontier.Platform.Workflow.Model.TypedPayload? left, Frontier.Platform.Workflow.Model.TypedPayload? right) -> bool (forwarded, contained in Frontier.Platform.Abstractions)
 static Frontier.Platform.Workflow.Model.TypedPayload.operator ==(Frontier.Platform.Workflow.Model.TypedPayload? left, Frontier.Platform.Workflow.Model.TypedPayload? right) -> bool (forwarded, contained in Frontier.Platform.Abstractions)
+Frontier.Platform.Serialization.CosmosReadRefusal
+const Frontier.Platform.Serialization.CosmosReadRefusal.RbacUnauthorizedMetadataRequest = 5301 -> int
+static Frontier.Platform.Serialization.CosmosReadRefusal.Fail(string! containerName, string! database, int subStatusCode, string? activityId) -> Frontier.Platform.Serialization.StartupCheckResult!
