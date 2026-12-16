@@ -63,7 +63,9 @@ head or as a side-car. It maps each document to `RecordedFact` values and hands 
 means some event was not published (or a malformed fact was not reported), and offering the batch
 again is what makes delivery at-least-once. The package cannot enforce this, because it never sees the reader or its lease:
 the rule rests on the consumer's reader. The partitions are `/engagementId`, so the change feed keeps each engagement's
-facts in order.
+facts in order. That ordering statement applies to execution facts only: registry facts come from your registry
+record feed and carry no engagement ordering guarantee from this library, so subscribers key on `event_id` and order
+by `record_id`/`record_version`/`occurred_at_utc`.
 
 **A malformed fact does not stall the feed.** A `RecordedFact` that breaks its kind's rules (a
 missing id, a non-UTC time, a status fact without a status, a registry fact carrying an execution

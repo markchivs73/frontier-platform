@@ -4342,14 +4342,30 @@ byte-identical. Tests: `PlatformEventProjectorTests.Project_RegistryFact_PassesT
 `RecordedFactTests.Validate_RegistryFactCarryingAnyExecutionReference_Throws`,
 `PlatformEventValidateTests.Validate_RegistryEventWithExecutionProvenance_Throws`,
 `PlatformEventContractTests.RegistryEvent_SerializesStablyAndRoundTrips`.
-*Proposed (run 6) — pending Mark:*
-- *A third event class, `registry_lifecycle`.* ADR-E17 decision 3 freezes "two event classes"; decision 4 adds registry
-  events to the vocabulary without saying which class they join. Calling them `workflow_status` would be false, so
-  they are a third pass-through class. *Alternative:* fold them into a renamed lifecycle class (a wire change to the
-  status events). Raised for ruling as a discrepancy with decision 3's wording.
-- *No engagement on a registry event.* A registry record belongs to the deployment, so `engagement_id` is absent on
-  this class and required on the others; `PlatformEvent.EngagementId` and the four execution fields of
-  `PlatformEventProvenance` became optional to allow it (validated per class). *Alternative:* a sentinel engagement.
+*Proposed (run 6) — pending Mark, except the two items marked Agreed:*
+- *A third event class, `registry_lifecycle`.* **Agreed (run 6 decision review, under Mark's 2026-12-16
+  delegation).** ADR-E17 decision 3 freezes "two event classes"; decision 4 adds registry events to the vocabulary
+  without saying which class they join. Calling them `workflow_status` would be false, so they are a third
+  pass-through class (`PlatformEventClass.RegistryLifecycle`). *Agreed with Fable (run 6), pending Mark's sight:* keep
+  the third pass-through class as built; the consumer half adds a one-line amendment note to ADR-E17 saying decision
+  4's registry lifecycle vocabulary is carried as a third pass-through class beside decision 3's two; because decision
+  3's "two" describes the two mapping disciplines for execution facts, neither of which fits a registry event
+  (`workflow_status` needs an execution and a status, `business` a mapping entry), and decision 4 puts registry events
+  in the vocabulary alongside execution lifecycle, so a class for them is implied rather than a reversal. The class is
+  additive, off by default, pinned by its own golden, and still Unshipped; the status and business goldens are
+  byte-identical. *Rejected alternative:* fold them into a renamed lifecycle class (a wire change to the status events).
+- *No engagement on a registry event.* **Agreed (run 6 decision review, under Mark's 2026-12-16 delegation).** A
+  registry record belongs to the deployment, so `engagement_id` is absent on this class (and a registry event naming
+  one is a violation) and required on the others; `PlatformEvent.EngagementId` and the four execution fields of
+  `PlatformEventProvenance` became optional to allow it (validated per class). The per-engagement ordering statement
+  applies to execution facts only; registry facts come from the consumer's registry record feed and carry no
+  engagement ordering guarantee from this library - subscribers key on `event_id` and order by
+  `record_id`/`record_version`/`occurred_at_utc`. *Agreed with Fable (run 6), pending Mark's sight:* keep the rule
+  strict in both directions as built, with no sentinel engagement; because the consumer's registry record has no
+  engagement field and its container is partitioned on `/resource_name` (a config store exempt from `/engagementId`),
+  so the only way to keep the field required would be an invented sentinel, which ADR-E17 decision 4's
+  every-field-traces-to-the-record discipline rules out; B4's provenance lists no engagement. The two execution classes
+  are exactly as strict as before. *Rejected alternative:* a sentinel engagement.
 - *The time is the event's `occurred_at_utc`*, not a second provenance field, so it is not stated twice.
 - *The event type omits the record kind* (`frontier.registry.active`, not `frontier.registry.agent.active`), because
   the decided provenance does not include it. *Alternative:* carry the kind, so a subscriber can filter connectors from

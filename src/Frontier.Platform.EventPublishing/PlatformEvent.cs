@@ -30,7 +30,7 @@ public sealed record PlatformEvent : IVersionedContract
     [JsonPropertyName("event_type")]
     public required string EventType { get; init; }
 
-    /// <summary>Which of the two ADR-E17 event classes this is.</summary>
+    /// <summary>Which ADR-E17 event class this is.</summary>
     [JsonPropertyOrder(3)]
     [JsonPropertyName("event_class")]
     public required PlatformEventClass EventClass { get; init; }
