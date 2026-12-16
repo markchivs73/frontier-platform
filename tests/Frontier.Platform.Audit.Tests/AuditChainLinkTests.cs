@@ -16,8 +16,8 @@ public sealed class AuditChainLinkTests
         var link = AuditChainLink.Of(record);
 
         Assert.Equal(
-            (record.ExecutionId, record.PreviousRecordHash, record.RecordHash, record.SchemaVersion),
-            (link.ExecutionId, link.PreviousRecordHash, link.RecordHash, link.SchemaVersion));
+            (record.ExecutionId, record.RecordHash, record.SchemaVersion),
+            (link.ExecutionId, link.RecordHash, link.SchemaVersion));
     }
 
     [Fact]

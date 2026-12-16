@@ -361,6 +361,24 @@ public sealed class AuditSignerTests
     }
 
     [Fact]
+    public async Task SignAsync_HeadlessChainHoldsAForeignSchemaRecord_RefusesTheAppendAndStoresNothing()
+    {
+        // S13.334 item 6: the hash-link read refuses what the whole-record read refused, so a record this build cannot
+        // read never becomes the new record's silent predecessor.
+        var store = new FakeAuditRecordStore();
+        var (_, second) = SeedUnguardedChain(store);
+        store.Replace(second with { SchemaVersion = "1.0" });
+
+        var ex = await Assert.ThrowsAsync<ContractViolationException>(() => Signer(store).SignAsync(
+            AuditRecordHasherTests.Sample() with { ExecutionId = "eng-1::wf-3", WorkflowId = "wf-3", ClosedAtUtc = second.ClosedAtUtc.AddMinutes(1) },
+            CancellationToken.None));
+
+        Assert.Contains(second.ExecutionId, ex.Message, StringComparison.Ordinal);
+        Assert.Equal(0, store.AppendCalls);
+        Assert.Null(store.Head);
+    }
+
+    [Fact]
     public async Task ReadAnchorAsync_EmptyEngagement_ChainsFromGenesis()
     {
         var anchor = await Signer(new FakeAuditRecordStore()).ReadAnchorAsync("eng-1", CancellationToken.None);

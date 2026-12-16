@@ -132,13 +132,13 @@ internal sealed class FakeAuditRecordStore : IAuditRecordStore, IAuditChainHeadS
     /// <summary>How many whole-chain reads were made (S13.334 item 6: the headless anchor makes none).</summary>
     internal int ChainReads { get; private set; }
 
-    /// <inheritdoc />
+    /// <summary>Applies the schema guard to each link, as <see cref="CosmosAuditRecordStore.GetChainLinksAsync"/> does (S13.334 item 6).</summary>
     public Task<IReadOnlyList<AuditChainLink>> GetChainLinksAsync(string engagementId, CancellationToken cancellationToken)
     {
         lock (gate)
         {
             ChainLinkReads++;
-            IReadOnlyList<AuditChainLink> links = [.. records.Where(record => record.EngagementId == engagementId).OrderBy(record => record.ClosedAtUtc).Select(AuditChainLink.Of)];
+            IReadOnlyList<AuditChainLink> links = [.. records.Where(record => record.EngagementId == engagementId).OrderBy(record => record.ClosedAtUtc).Select(record => AuditRecordSchemaGuard.EnsureReadable(AuditChainLink.Of(record)))];
             return Task.FromResult(links);
         }
     }

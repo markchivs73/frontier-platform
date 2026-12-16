@@ -77,7 +77,7 @@ internal sealed class CosmosAuditRecordStore(CosmosClient client, IOptions<Cosmo
 
     /// <summary>The <see cref="AuditChainLink"/> projection, in the order <see cref="GetChainAsync"/> reads whole records (S13.334 item 6).</summary>
     internal const string ChainLinksQuery =
-        "SELECT c.record.execution_id, c.record.previous_record_hash, c.record.record_hash, c.record.schema_version FROM c "
+        "SELECT c.record.execution_id, c.record.record_hash, c.record.schema_version FROM c "
         + $"WHERE {AuditRecordDocumentId.RecordDocumentPredicate} ORDER BY c.record.closed_at_utc ASC";
 
     /// <inheritdoc />

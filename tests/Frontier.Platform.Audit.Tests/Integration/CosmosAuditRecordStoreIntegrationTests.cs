@@ -1,3 +1,4 @@
+using Frontier.Platform.Abstractions;
 using Frontier.Platform.Serialization;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Options;
@@ -107,6 +108,22 @@ public sealed class CosmosAuditRecordStoreIntegrationTests : IAsyncLifetime, IDi
         Assert.Equal(AuditChainLink.Of(first), links[0]);
         Assert.Equal(AuditChainLink.Of(second), links[1]);
         Assert.Equal($"{engagementId}::wf-3", links[2].ExecutionId);
+    }
+
+    [Fact]
+    public async Task GetChainLinksAsync_AStoredRecordOfAForeignSchema_IsRefusedAndTheHeadlessAppendWithIt()
+    {
+        // S13.334 item 6: the adapter applies the schema guard to the projected schema_version, so a record this build
+        // cannot read refuses the headless append instead of becoming its predecessor.
+        var engagementId = $"eng-{Guid.NewGuid():N}";
+        var legacy = await Sign(engagementId, "wf-legacy") with { SchemaVersion = "1.0" };
+        await store.CreateAsync(legacy, CancellationToken.None);
+
+        await Assert.ThrowsAsync<ContractViolationException>(() => ((IAuditChainHeadStore)store).GetChainLinksAsync(engagementId, CancellationToken.None));
+        await Assert.ThrowsAsync<ContractViolationException>(() => BuildSigner().SignAsync(
+            AuditRecordHasherTests.Sample() with { ExecutionId = $"{engagementId}::wf-2", EngagementId = engagementId, WorkflowId = "wf-2", ClosedAtUtc = legacy.ClosedAtUtc.AddMinutes(1) },
+            CancellationToken.None));
+        Assert.Null(await ((IAuditChainHeadStore)store).ReadHeadAsync(engagementId, CancellationToken.None));
     }
 
     [Fact]

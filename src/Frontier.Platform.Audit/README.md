@@ -152,7 +152,7 @@ stored before ADR-PA31 verifies exactly as it did.
 reads the head, finds none, falls back to the stored chain's tail, chains from it, and creates the
 head from it in the same batch — recording how many records already existed as
 `unguarded_record_count`. There is no backfill job and nothing stored is rewritten. That fallback reads only each record's
-hash-link fields (`execution_id`, `previous_record_hash`, `record_hash`, `schema_version`), never the bodies, and a
+hash-link fields (`execution_id`, `record_hash`, `schema_version`), never the bodies, and a
 record of a schema this build cannot read still refuses the append (S13.334 item 6).
 
 **Forks are reported as forks, never as tampering.** If two records claim the same

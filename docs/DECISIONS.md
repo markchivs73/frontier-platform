@@ -1122,6 +1122,10 @@ fakes `AdminFakes.cs` and `ApiFixtures.cs` construct `VerificationResult`). New 
 Consumer task S13.334, overnight run 6. *Decided (Mark, 2026-12-16):* build S13.334 items 1(a), 2 (inside today's
 fields), 3, 5 and 6 as the task's 2026-11-20 proposal describes; they change no contract shape and ship in one platform
 minor. Items that change a shape or need the consumer (AUD-4, whose consumer half is S13.335) are not built here.
+*Proposed (run 6) — pending Mark:* this is recorded as an amendment to ADR-PA22, the verifier's decision, which the
+2026-11-25 amendment above already extended for items 1(a) and 2, rather than as a new ADR. A new number would be taken
+by an unreleased branch while other run-6 platform branches may be numbering ADRs at the same time, so an amendment
+avoids two branches claiming the same number. *Alternative:* a new ADR-PA57 that cites ADR-PA22.
 
 **Already delivered before this decision.** Item 1(a), recomputing every walked record's hash without a key, and item 2,
 the head-on-the-walk check, shipped in v0.60.0 with the 2026-11-25 amendment above (#215). Item 3, the parsed
@@ -1142,13 +1146,17 @@ source break for every caller.
 
 **Item 6: the headless anchor reads hash links, not records.** `AuditSigner.ReadAnchorAsync` handles an engagement with no
 head: its chain is empty, or it predates ADR-PA31. It needs only the tail's `record_hash` and the record count, so it now
-reads the projection `execution_id, previous_record_hash, record_hash, schema_version` in `closed_at_utc` order. This is
+reads the projection `execution_id, record_hash, schema_version` in `closed_at_utc` order. This is
 the same order as before, so the anchor is unchanged, and it no longer loads every record body in the partition. The
 projected `schema_version` goes through the same `AuditRecordSchemaGuard`, so a foreign-schema record still refuses the
 append loudly, as it did. It never becomes a silent predecessor. *Proposed (run 6) — pending Mark:* the read is a member
 of the internal `IAuditChainHeadStore` port, not the public `IAuditRecordStore`. Consumers implement the public
 interface (the recovery sweeper's test fake among them), so a new member there would be a source break. *Alternative:* a
-public `IAuditRecordStore` member with a default implementation.
+public `IAuditRecordStore` member with a default implementation. *Proposed (run 6) — pending Mark:* the projection is
+narrowed from the proposal's list (`execution_id`, `previous_record_hash`, `record_hash`, `signature`, `signing_key_id`,
+`schema_version`) to the three fields the anchor and the schema guard read. The rest of that list served a projected
+verify, which is not built (below), so selecting it would pay for fields nothing reads. *Alternative:* project the full
+list now, ready for a projected or paged verify.
 
 **Item 6 is only partly buildable as worded (a discrepancy for review).** The proposal says verify should walk the same
 hash-field projection. Item 1(a), shipped in #215, recomputes every walked record's `record_hash` from its full canonical
@@ -1179,14 +1187,21 @@ The interim changes no architecture or wire contract. The paged walk reorders ve
 waits for Mark.
 
 **Surface.** New public `AuditRecordNotFoundException` (PublicAPI.Unshipped). No wire, stored-byte or golden change.
-Behaviour is unchanged except the exception's runtime type, which is still an `InvalidOperationException`. Tests:
+Behaviour is unchanged except in two observable ways. The not-found exception's runtime type is the new type, which is
+still an `InvalidOperationException`. Its message also now names the engagement ("... in engagement '{engagementId}'
+..."). Nothing in either repo matches on that message; the consumer maps the exception by type. Tests:
 `AuditChainVerifierTests.Verify_NoRecordForExecutionId_ThrowsTheTypedNotFoundNamingTheExecutionAndEngagement`,
 `AuditSignerTests.VerifyAsync_NoRecordForExecution_ThrowsTheTypedNotFound`,
 `AuditSignerTests.VerifyAsync_RecordIsInAnotherEngagementsChain_ThrowsTheTypedNotFound`,
 `AuditRecordNotFoundExceptionTests`, `AuditSignerTests.SignAsync_ChainPredatingTheGuard_ReadsTheAnchorFromHashLinksNotWholeRecords`,
-`AuditSignerTests.ReadAnchorAsync_EmptyEngagement_ChainsFromGenesis`, `AuditChainLinkTests` (wire names and the Cosmos
+`AuditSignerTests.ReadAnchorAsync_EmptyEngagement_ChainsFromGenesis`,
+`AuditSignerTests.SignAsync_HeadlessChainHoldsAForeignSchemaRecord_RefusesTheAppendAndStoresNothing` (through the fake,
+which applies the guard as the adapter does), `AuditChainLinkTests` (wire names and the Cosmos
 projection), `AuditRecordSchemaGuardTests.EnsureReadable_LinkOfAPreRenameRecord_ThrowsNamingTheRecordAndItsVersion`, and
-the emulator test `CosmosAuditRecordStoreIntegrationTests.GetChainLinksAsync_ProjectsTheHashLinksInClosedOrderAndSkipsTheHead`.
+the emulator tests `CosmosAuditRecordStoreIntegrationTests.GetChainLinksAsync_ProjectsTheHashLinksInClosedOrderAndSkipsTheHead`
+and `CosmosAuditRecordStoreIntegrationTests.GetChainLinksAsync_AStoredRecordOfAForeignSchema_IsRefusedAndTheHeadlessAppendWithIt`
+(the adapter's guard wiring; run by the integration job, not run locally in run 6). That `AuditChainLink` is never
+stored or signed rests on its being internal and on no store method taking it as a parameter; no test enforces it.
 
 ## ADR-PA23 — a draft says when it predates the schema it is read with
 
