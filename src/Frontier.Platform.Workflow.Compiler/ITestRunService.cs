@@ -113,7 +113,7 @@ public sealed record TestRunHandle
     public required DateTime StartedAtUtc { get; init; }
 }
 
-/// <summary>Result of a completed test-run (doc 13 §5 advisory evidence).</summary>
+/// <summary>Result of a completed test-run (doc 13 §5; a passing run is the evidence approval requires, ADR-PA57).</summary>
 public sealed record TestRunResult
 {
     /// <summary>Unique test-run ID (SANDBOX-{runId}::{workflowId}).</summary>
@@ -215,7 +215,7 @@ public sealed record TestRunNodeStep
     public string? SelectedBranchNodeId { get; init; }
 }
 
-/// <summary>Cost metrics from a test-run (doc 13 §5 advisory evidence).</summary>
+/// <summary>Cost metrics from a test-run (doc 13 §5 test-run evidence).</summary>
 public sealed record TestRunCostMetrics
 {
     /// <summary>Total tokens consumed across all LLM invocations in the test-run.</summary>

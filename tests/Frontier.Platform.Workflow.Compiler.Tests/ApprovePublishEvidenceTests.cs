@@ -62,8 +62,8 @@ public sealed class ApprovePublishEvidenceTests
 
     private string DraftHash => _hasher.ComputeDefinitionHash(_draft.Definition);
 
-    private DefinitionLifecycleService Service(PublishGovernanceConfig? governance = null) =>
-        new(_store.Object, _compiler.Object, NoRegistryContracts.Embedder, governance);
+    private DefinitionLifecycleService Service(PublishGovernanceConfig? governance = null, IDefinitionContractEmbedder? embedder = null) =>
+        new(_store.Object, _compiler.Object, embedder ?? NoRegistryContracts.Embedder, governance);
 
     private void ArrangeRuns(params TestRunDocument[] runs) =>
         _store.Setup(s => s.ListTestRunsAsync(WorkflowId, It.IsAny<CancellationToken>())).ReturnsAsync(runs);
@@ -181,6 +181,84 @@ public sealed class ApprovePublishEvidenceTests
     [Fact]
     public async Task ApproveAsync_RunStampedByTheTestRunService_IsTheEvidenceForTheSameDraft()
     {
+        var stamped = await StampRunAsync(NoRegistryContracts.Embedder);
+        ArrangeRuns(Passed(stamped));
+
+        Assert.Equal(1, (await ApproveAsync()).DefinitionVersion);
+    }
+
+    /// <summary>
+    /// ADR-PA57 (proposed form): the stamp and the gate both hash the stored draft before contract embedding, so a
+    /// run still binds when embedding changes the definition, and approval publishes the embedded form.
+    /// </summary>
+    [Fact]
+    public async Task ApproveAsync_WithContractsPinnedByEmbedding_TheStampAndTheGateBothHashTheDraftBeforeEmbedding()
+    {
+        var embedder = PinningEmbedder();
+        var embeddedHash = _hasher.ComputeDefinitionHash(await embedder.EmbedAsync(_draft.Definition, CancellationToken.None));
+        Assert.NotEqual(DraftHash, embeddedHash);
+
+        var stamped = await StampRunAsync(embedder);
+        ArrangeRuns(Passed(stamped));
+        var published = await Service(embedder: embedder).ApproveAsync(ProposalId, "user:approver", CancellationToken.None);
+
+        Assert.Equal(DraftHash, stamped.DefinitionHash);
+        Assert.Equal(1, published.DefinitionVersion);
+    }
+
+    /// <summary>A run hashed over the embedded form is not evidence: the gate hashes the draft before embedding.</summary>
+    [Fact]
+    public async Task ApproveAsync_RunHashedOverTheEmbeddedForm_IsRefused()
+    {
+        var embedder = PinningEmbedder();
+        var embeddedHash = _hasher.ComputeDefinitionHash(await embedder.EmbedAsync(_draft.Definition, CancellationToken.None));
+        ArrangeRuns(PassingTestRun.Of(WorkflowId, "rev-elsewhere", embeddedHash));
+
+        await Assert.ThrowsAsync<PublishEvidenceMissingException>(
+            () => Service(embedder: embedder).ApproveAsync(ProposalId, "user:approver", CancellationToken.None));
+        VerifyNothingValidatedOrWritten();
+    }
+
+    /// <summary>A proposal no longer in review is refused as such, before the runs are read.</summary>
+    [Fact]
+    public async Task ApproveAsync_ProposalNotInReview_IsRefusedBeforeTheRunsAreRead()
+    {
+        var proposal = await _store.Object.GetProposalAsync(ProposalId, CancellationToken.None);
+        _store.Setup(s => s.GetProposalAsync(ProposalId, It.IsAny<CancellationToken>())).ReturnsAsync(proposal! with { State = ProposalState.Approved });
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(ApproveAsync);
+
+        Assert.IsNotType<PublishEvidenceMissingException>(ex);
+        _store.Verify(s => s.ListTestRunsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>A missing validation report is refused as such, before the runs are read.</summary>
+    [Fact]
+    public async Task ApproveAsync_MissingValidationReport_IsRefusedBeforeTheRunsAreRead()
+    {
+        _store.Setup(s => s.GetValidationReportAsync(WorkflowId, Revision, It.IsAny<CancellationToken>())).ReturnsAsync((ValidationReportDocument?)null);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(ApproveAsync);
+
+        Assert.IsNotType<PublishEvidenceMissingException>(ex);
+        _store.Verify(s => s.ListTestRunsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private static IDefinitionContractEmbedder PinningEmbedder()
+    {
+        IReadOnlyList<Frontier.Platform.Abstractions.ContractSnapshot> pinned = [EngineContracts.GateDecision];
+        var embedder = new Mock<IDefinitionContractEmbedder>();
+        embedder.Setup(e => e.EmbedAsync(It.IsAny<WorkflowDefinition>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((WorkflowDefinition d, CancellationToken _) => d with { Contracts = pinned });
+        return embedder.Object;
+    }
+
+    private static TestRunDocument Passed(TestRunDocument stamped) =>
+        stamped with { Status = TestRunStatus.Completed, Success = true, CompletedAtUtc = DateTime.UtcNow, DraftRevision = "rev-elsewhere" };
+
+    /// <summary>Starts a sandbox run of the stored draft through <see cref="TestRunService"/> and returns the document it persisted.</summary>
+    private async Task<TestRunDocument> StampRunAsync(IDefinitionContractEmbedder embedder)
+    {
         TestRunDocument? stamped = null;
         _store.Setup(s => s.PersistTestRunAsync(It.IsAny<TestRunDocument>(), It.IsAny<CancellationToken>()))
             .Callback<TestRunDocument, CancellationToken>((d, _) => stamped = d)
@@ -188,16 +266,19 @@ public sealed class ApprovePublishEvidenceTests
         _compiler.Setup(c => c.ValidateStructural(It.IsAny<WorkflowDefinition>())).Returns([]);
         var executor = new Mock<ITestRunExecutor>();
         executor.Setup(e => e.StartAsync(It.IsAny<string>(), It.IsAny<WorkflowDefinition>(), It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync("run-1");
+        var sandbox = new TestRunService(_store.Object, _compiler.Object, executor.Object, ZeroCostTelemetry(), Mock.Of<ITestRunArtifactReader>(), embedder);
+
+        await sandbox.StartAsync(WorkflowId, new TestRunRequest { SampleInputs = new { }, GateMode = TestRunGateMode.AutoApprove }, CancellationToken.None);
+        return stamped!;
+    }
+
+    private static ITestRunTelemetryReader ZeroCostTelemetry()
+    {
         var telemetry = new Mock<ITestRunTelemetryReader>();
         telemetry.Setup(t => t.GetCostMetricsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(new TestRunCostMetrics
         {
             TotalTokens = 0, InputTokens = 0, OutputTokens = 0, CacheReadTokens = 0, CacheWriteTokens = 0, EstimatedCost = 0m, BudgetExceeded = false,
         });
-        var sandbox = new TestRunService(_store.Object, _compiler.Object, executor.Object, telemetry.Object, Mock.Of<ITestRunArtifactReader>(), NoRegistryContracts.Embedder);
-
-        await sandbox.StartAsync(WorkflowId, new TestRunRequest { SampleInputs = new { }, GateMode = TestRunGateMode.AutoApprove }, CancellationToken.None);
-        ArrangeRuns(stamped! with { Status = TestRunStatus.Completed, Success = true, CompletedAtUtc = DateTime.UtcNow, DraftRevision = "rev-elsewhere" });
-
-        Assert.Equal(1, (await ApproveAsync()).DefinitionVersion);
+        return telemetry.Object;
     }
 }

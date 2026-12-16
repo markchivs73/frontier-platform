@@ -4303,7 +4303,8 @@ unchanged bytes; no member is removed. CI's package count and the smoke consumer
 ## ADR-PA57 — approval refuses a revision with no passing sandbox run, bound by definition hash
 
 Consumer task S13.316, the platform half of consumer S13.244 ("publishing needs evidence"). *Decided (Mark,
-2026-12-16):* S13.244's D1–D7 as its brief recommends (consumer `docs/state/proposals/S13.244-publish-evidence.md`):
+2026-12-16):* S13.244's D1–D7 as its brief recommends (paraphrased from the run-6 brief; the consumer plan
+entry records the decision once the run-6 decisions `[meta]` PR merges) (consumer `docs/state/proposals/S13.244-publish-evidence.md`):
 a passing run is status `completed` and success true, in either gate mode, and a null status never passes; the
 7-day window; unconditional, with no `RequirePassingTestRun` flag, since D6 recommends unconditional.
 
@@ -4314,8 +4315,10 @@ reversed by Mark on 2026-11-07.
 
 **Decision.**
 1. *The stamp.* `TestRunService.StartAsync` writes `definitionHash` on every new `TestRunDocument` (a blocked run
-   too): `IDefinitionCompiler.ComputeDefinitionHash` over the stored draft definition, the JCS form publish
-   hashes. It is optional and additive; older documents have none.
+   too): `IDefinitionCompiler.ComputeDefinitionHash` over the stored draft definition, before contract embedding
+   and before the version number is stamped. That is not the form publish hashes (publish hashes the embedded,
+   version-stamped definition); see *The hashed form* below, which is pending Mark. It is optional and additive;
+   older documents have none.
 2. *The gate.* `ApproveAsync` refuses with `PublishEvidenceMissingException` (derives from
    `InvalidOperationException`; carries `ProposalId` and `DefinitionHash`) unless one of the workflow's runs
    completed and succeeded, binds, and completed no more than 7 days ago (`TestRunDocument.SandboxRetentionSeconds`).
@@ -4344,7 +4347,7 @@ reversed by Mark on 2026-11-07.
   an ADR number is a label, not architecture or a wire contract, so renumbering reverses nothing. If this branch
   renumbers, the references are this heading, `PublishEvidenceMissingException.cs`, `PublishTestRunEvidence.cs`,
   `DefinitionLifecycleService.cs` (the `RequirePassingTestRunAsync` comment), `Storage/DefinitionStorageContracts.cs`
-  (two places) and `README.md`; a grep for `PA57` under `src` and `docs` after the rebase is the check.
+  (two places), `TestRunService.cs`, `ITestRunService.cs`, `ITestRunTelemetryReader.cs`, the Compiler tests and `README.md`; a grep for `PA57` under `src` and `docs` after the rebase is the check.
 - *The gate is its own step, not inside `LoadApprovableAsync`.* The order is `LoadApprovableAsync` (proposal in
   review, distinct approver, draft revision, report exists), then `RequirePassingTestRunAsync`, then re-validation,
   embedding, the conversation drop and the publish; that keeps the gate among the preconditions and before any

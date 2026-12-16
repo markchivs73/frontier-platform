@@ -211,6 +211,32 @@ public sealed class DefinitionLifecycleServiceTests
         Assert.NotEmpty(success.Draft.DraftRevision);
     }
 
+    /// <summary>
+    /// S13.316 (ADR-PA57): every save mints a fresh revision, never reusing the expected one, so an unhashed sandbox
+    /// run that binds by draft revision binds to exactly the definition it ran.
+    /// </summary>
+    [Fact]
+    public async Task SaveDraftAsync_EverySave_MintsAFreshRevision()
+    {
+        const string workflowId = "wf-test";
+        var current = new DefinitionDraftDocument
+        {
+            Id = $"{workflowId}:draft", WorkflowId = workflowId, State = "draft", BaseVersion = 0, DraftRevision = "rev-old",
+            Definition = WorkflowDefinitionFixture.MinimalDefinition(), LastEditedBy = "user:sarah", LastEditedUtc = DateTime.UtcNow,
+        };
+        var written = new List<string>();
+        _mockStore.Setup(s => s.GetDraftAsync(workflowId, It.IsAny<CancellationToken>())).ReturnsAsync(current);
+        _mockStore.Setup(s => s.SaveDraftAsync(workflowId, It.IsAny<DefinitionDraftDocument>(), "rev-old", It.IsAny<CancellationToken>()))
+            .Callback<string, DefinitionDraftDocument, string, CancellationToken>((_, d, _, _) => written.Add(d.DraftRevision))
+            .ReturnsAsync((string _, DefinitionDraftDocument d, string _, CancellationToken _) => new SaveDraftResultSuccess(d));
+
+        await _service.SaveDraftAsync(workflowId, current.Definition, "rev-old", "user:mark", CancellationToken.None);
+        await _service.SaveDraftAsync(workflowId, current.Definition, "rev-old", "user:mark", CancellationToken.None);
+
+        Assert.Equal(2, written.Distinct(StringComparer.Ordinal).Count());
+        Assert.DoesNotContain("rev-old", written);
+    }
+
     [Fact]
     public async Task SaveDraftAsync_StaleRevision_ReturnsConflict()
     {
