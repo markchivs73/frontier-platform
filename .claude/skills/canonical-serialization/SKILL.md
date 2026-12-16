@@ -31,8 +31,8 @@ and audit signing.
   **effective** name of every property the profile writes
   (`CanonicalProfile.Options.GetTypeInfo(t).Properties`, not the attributes) for every type its
   `SerializedContracts.Types()` finds, and fails any name not matching `^[a-z][a-z0-9_]*$`, and any
-  `DateTimeOffset` member. *(S13.314: this list used to say the profile gives snake_case wire
-  names; consumer contracts shipped PascalCase on that reading.)*
+  `DateTimeOffset` member, outside its recorded exception lists. *(S13.314: this list used to say
+  the profile gives snake_case wire names; consumer contracts shipped PascalCase on that reading.)*
 - Contract types are `sealed record` POCOs in `Frontier.Platform.Abstractions` (zero
   dependencies). Converters live in `Frontier.Platform.Serialization`. **Never put
   serialization logic in Abstractions.**
