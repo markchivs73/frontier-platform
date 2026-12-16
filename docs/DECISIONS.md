@@ -4368,6 +4368,34 @@ the decide check, the inbox and the unroutable-gate scan; read `IApprovalChangeF
 - (d) A resolver failure fails the activity, which the `storage` profile retries and which then fails the run as a
   store failure would. Alternative: escalate without a route on a resolver failure and log it.
 
+*Agreed with Fable (run 6), pending Mark's sight:*
+- *Where the configuration lives.* The platform keeps only the port `IEscalationRouteResolver` and the no-route
+  default, and gets no options type; the config shape (`notifications.escalation.afterTimeout`, consumer doc 15 §9) is
+  built in the consumer as `NotificationsOptions`, and D2's list shape is met by the port's `IReadOnlyList<string>`
+  return and `escalated_to_roles`. Why: the consumer's DESIGN-DECISIONS § S13.245 records D3 = A as "through a new
+  platform port", and escalation routing is deployment configuration that must never need a republish (consumer doc
+  14 §5, doc 15 §9); a platform options type would have the platform own a deployment's governance data, against K7
+  (governance as data, owned by the deployment).
+- *The registered default.* `NoEscalationRoute` stays registered by `AddFrontierHitl` with `TryAdd`, not in
+  Orchestration, and the orchestration "registers no port implementation" test is untouched; item (b) above stays
+  open for Mark's next decision round and does not block the merge. The consumer registers its resolver on the shared
+  composition path so both its worker and API heads get it (a composition test in each head), and checks
+  `NotificationsOptions` at startup (role exists, not retired). Why: the default is part of the recorded decision (the
+  brief's D3 = A, "the default implementation returns none"); "no route configured" is a legitimate decided state with
+  its own visible behaviour (D6: Escalate hidden, 409 `no_escalation_route`, the unroutable-gate list), unlike the
+  silently wrong answer ADR-PA44's must-register rule guards against, and a must-register port would reverse a
+  recorded decision for every Hitl consumer.
+- *The surface break.* The in-place change to `IApprovalStore.EscalateAsync` and `EscalateApprovalActivity`'s
+  constructor ships as a 0.x minor under `hitl!`, with the `*REMOVED*` markers as built, and no compatibility overload
+  or default interface method; the release PR's notes name the break. Why: the brief's "additive and optional" rule is
+  the contract floor (ADR-E15), which holds (the three `ApprovalRequest` members are optional, the shapes snapshot is
+  additive, the pre-change golden is byte-identical); the signature change was in the decided build (brief §5 step
+  2), a forwarding default would let a store silently drop the route (the defect this fixes), and `hitl!` #64, #177
+  and #210 set the precedent.
+- *The event carries the role list.* No platform change: the consumer amends its doc 06 (§3, §7, §10, §11) and doc
+  20 so `ApprovalEscalated` carries the same list as `escalated_to_roles`. Why: D2 chose a list so per-role overrides
+  need no migration, and doc 06 §11's single-role signature is an unbuilt older sketch.
+
 ## Consumer S13.328 (a2) — a lost compensation is contained, not repaired (2026-11-25 run 3; triage 2026-11-24, accepted block)
 
 `MappingGovernanceService` and `RoleDefinitionGovernanceService` called `IMappingDecisionRecorder.RecordCompensationAsync` unguarded, at eight places. Four of them were `catch { compensate; throw; }` and four were lost races that retry. A recorder whose compensation threw therefore replaced the store's failure, or aborted the retry. The consumer's own recorder already contained the failure (consumer S13.326), but the port did not require it.
