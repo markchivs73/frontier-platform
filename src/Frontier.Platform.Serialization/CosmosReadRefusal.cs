@@ -2,9 +2,11 @@ namespace Frontier.Platform.Serialization;
 
 /// <summary>
 /// The boot-check failure for a Cosmos container whose read was refused with a 403 (consumer S13.295, S13.386; doc 15
-/// §7, §12). Every <c>CosmosTopologyCheck</c>, platform and consumer, reports a refusal through this one helper, so the
-/// SDK's own text (which carries the principal id and the denied action) never reaches a readiness reason. It takes
-/// plain values, not the SDK's exception, so this package stays free of the Cosmos SDK.
+/// §7, §12). The platform's Audit, Hitl and ModelRoleConfig <c>CosmosTopologyCheck</c>s report a refusal through this
+/// helper (each pinned by its own <c>ReadOrRefuseAsync_Forbidden_*</c> tests); the consumer's copies adopt it in their
+/// half of S13.386, after the release that ships it. The SDK's own text (principal id, denied action) never reaches a
+/// readiness reason. It takes plain values, not the SDK's exception, so this package stays free of the Cosmos SDK
+/// (pinned by <c>PlatformReferenceRulesTests.Serialization_DoesNotReferenceTheCosmosSdk</c>).
 /// </summary>
 public static class CosmosReadRefusal
 {

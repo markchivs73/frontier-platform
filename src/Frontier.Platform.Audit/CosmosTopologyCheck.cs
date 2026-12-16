@@ -65,8 +65,7 @@ internal sealed class CosmosTopologyCheck(CosmosClient client, IOptions<CosmosOp
     /// <see cref="CosmosReadRefusal"/> failure naming the role, so the SDK's text (principal id, denied action) never
     /// reaches the readiness reason, and any other failure propagates to the startup-check runner as before.
     /// </summary>
-    internal static async Task<(T? Value, StartupCheckResult? Refusal)> ReadOrRefuseAsync<T>(Func<Task<T>> read, string containerName, string database)
-        where T : class
+    internal static async Task<(string? Value, StartupCheckResult? Refusal)> ReadOrRefuseAsync(Func<Task<string>> read, string containerName, string database)
     {
         try
         {

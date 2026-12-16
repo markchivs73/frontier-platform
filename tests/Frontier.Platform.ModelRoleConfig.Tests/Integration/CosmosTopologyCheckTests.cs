@@ -80,7 +80,7 @@ public sealed class CosmosTopologyCheckTests
     [Fact]
     public async Task ReadOrRefuseAsync_Forbidden_ReturnsTheSharedRefusalWithTheActivityId()
     {
-        var (value, refusal) = await CosmosTopologyCheck.ReadOrRefuseAsync<string>(
+        var (value, refusal) = await CosmosTopologyCheck.ReadOrRefuseAsync(
             () => throw Cosmos(System.Net.HttpStatusCode.Forbidden, 5301), "model-role-config", "frontier");
 
         Assert.Null(value);
@@ -91,16 +91,19 @@ public sealed class CosmosTopologyCheckTests
     [Fact]
     public async Task ReadOrRefuseAsync_Forbidden_KeepsTheSdksTextOutOfTheReason()
     {
-        var (_, refusal) = await CosmosTopologyCheck.ReadOrRefuseAsync<string>(
+        var (_, refusal) = await CosmosTopologyCheck.ReadOrRefuseAsync(
             () => throw Cosmos(System.Net.HttpStatusCode.Forbidden, 5301), "model-role-config", "frontier");
 
         Assert.DoesNotContain("principal", refusal!.FailureReason, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("readMetadata", refusal.FailureReason, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Request blocked", refusal.FailureReason, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("00000000-0000-0000-0000-000000000001", refusal.FailureReason, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task ReadOrRefuseAsync_NotFound_ReturnsNoValueAndNoRefusal()
     {
-        var (value, refusal) = await CosmosTopologyCheck.ReadOrRefuseAsync<string>(
+        var (value, refusal) = await CosmosTopologyCheck.ReadOrRefuseAsync(
             () => throw Cosmos(System.Net.HttpStatusCode.NotFound, 0), "model-role-config", "frontier");
 
         Assert.Null(value);
@@ -121,7 +124,7 @@ public sealed class CosmosTopologyCheckTests
     [Fact]
     public async Task ReadOrRefuseAsync_OtherCosmosFailure_Propagates()
     {
-        await Assert.ThrowsAsync<CosmosException>(() => CosmosTopologyCheck.ReadOrRefuseAsync<string>(
+        await Assert.ThrowsAsync<CosmosException>(() => CosmosTopologyCheck.ReadOrRefuseAsync(
             () => throw Cosmos(System.Net.HttpStatusCode.ServiceUnavailable, 0), "model-role-config", "frontier"));
     }
 
