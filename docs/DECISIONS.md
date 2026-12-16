@@ -1117,6 +1117,57 @@ fakes `AdminFakes.cs` and `ApiFixtures.cs` construct `VerificationResult`). New 
 `FindBrokenLink`, named above but with no caller outside tests since ADR-PA31, is removed; its tests now read
 `Verify(...).BrokenLinkAt`.
 
+### ADR-PA22 — amended 2026-12-16: the rest of S13.334's no-shape-change hardening (items 5 and 6)
+
+Consumer task S13.334, overnight run 6. *Decided (Mark, 2026-12-16):* build S13.334 items 1(a), 2 (inside today's
+fields), 3, 5 and 6 as the task's 2026-11-20 proposal describes; they change no contract shape and ship in one platform
+minor. Items that change a shape or need the consumer (AUD-4, whose consumer half is S13.335) are not built here.
+
+**Already delivered before this decision.** Item 1(a), recomputing every walked record's hash without a key, and item 2,
+the head-on-the-walk check, shipped in v0.60.0 with the 2026-11-25 amendment above (#215). Item 3, the parsed
+loopback-host rule, shipped in v0.60.0 with ADR-PA33's 2026-11-25 amendment (#216). Item 2 shipped as the distinct
+additive `head_mismatch` finding (B2, accepted with the 2026-11-24 triage block), not "inside today's fields". That was
+an earlier decision taken further, not a conflict, so nothing is rebuilt. Their tests are unchanged and still pass:
+`AuditChainVerifierTests` (forged and edited chains), the head-mismatch and truncated-tail cases, and `LocalEndpointTests`
+(look-alike hosts, userinfo, `[::1]`).
+
+**Item 5: not found is typed.** `AuditChainVerifier.Verify`, and so `IAuditSigner.VerifyAsync`, throws
+`AuditRecordNotFoundException` when the engagement's chain holds no record for the execution. It carries `ExecutionId`
+and `EngagementId`. Before, it threw a bare `InvalidOperationException`, which the consumer maps to 404, so any other
+invalid-operation failure under verify also read as "not found". *Proposed (run 6) — pending Mark:* the new type
+**derives from `InvalidOperationException`**, as `PublishRevalidationException` does, so the consumer's existing catch
+keeps working unchanged and the consumer can narrow it to the new type after the release. That makes it additive, not a
+break. *Alternative:* a `null` result from `VerifyAsync`, which changes the public interface's return type and is a
+source break for every caller.
+
+**Item 6: the headless anchor reads hash links, not records.** `AuditSigner.ReadAnchorAsync` handles an engagement with no
+head: its chain is empty, or it predates ADR-PA31. It needs only the tail's `record_hash` and the record count, so it now
+reads the projection `execution_id, previous_record_hash, record_hash, schema_version` in `closed_at_utc` order. This is
+the same order as before, so the anchor is unchanged, and it no longer loads every record body in the partition. The
+projected `schema_version` goes through the same `AuditRecordSchemaGuard`, so a foreign-schema record still refuses the
+append loudly, as it did. It never becomes a silent predecessor. *Proposed (run 6) — pending Mark:* the read is a member
+of the internal `IAuditChainHeadStore` port, not the public `IAuditRecordStore`. Consumers implement the public
+interface (the recovery sweeper's test fake among them), so a new member there would be a source break. *Alternative:* a
+public `IAuditRecordStore` member with a default implementation.
+
+**Item 6 is only partly buildable as worded (a discrepancy for review).** The proposal says verify should walk the same
+hash-field projection. Item 1(a), shipped in #215, recomputes every walked record's `record_hash` from its full canonical
+content. That is the only check that catches an edited body under a bogus key id, and it cannot run on a projection
+without the body. So verify still reads whole records, and the cap for verify stays open. The chain route returns
+record bodies by its contract, so capping it is the consumer's doc 20 paging change, as the proposal says. *Proposed
+resolution:* keep verify on whole records and bound it later by paging the walk (one page of bodies at a time, carrying
+the cursor hash). That changes no shape. It is left to Mark because it reorders verify's reads.
+
+**Surface.** New public `AuditRecordNotFoundException` (PublicAPI.Unshipped). No wire, stored-byte or golden change.
+Behaviour is unchanged except the exception's runtime type, which is still an `InvalidOperationException`. Tests:
+`AuditChainVerifierTests.Verify_NoRecordForExecutionId_ThrowsTheTypedNotFoundNamingTheExecutionAndEngagement`,
+`AuditSignerTests.VerifyAsync_NoRecordForExecution_ThrowsTheTypedNotFound`,
+`AuditSignerTests.VerifyAsync_RecordIsInAnotherEngagementsChain_ThrowsTheTypedNotFound`,
+`AuditRecordNotFoundExceptionTests`, `AuditSignerTests.SignAsync_ChainPredatingTheGuard_ReadsTheAnchorFromHashLinksNotWholeRecords`,
+`AuditSignerTests.ReadAnchorAsync_EmptyEngagement_ChainsFromGenesis`, `AuditChainLinkTests` (wire names and the Cosmos
+projection), `AuditRecordSchemaGuardTests.EnsureReadable_LinkOfAPreRenameRecord_ThrowsNamingTheRecordAndItsVersion`, and
+the emulator test `CosmosAuditRecordStoreIntegrationTests.GetChainLinksAsync_ProjectsTheHashLinksInClosedOrderAndSkipsTheHead`.
+
 ## ADR-PA23 — a draft says when it predates the schema it is read with
 
 `MigratingWorkflowDefinitionConverter.Read` adapted only stored versions with a registered adapter.

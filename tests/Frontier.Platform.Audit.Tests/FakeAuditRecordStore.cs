@@ -59,6 +59,7 @@ internal sealed class FakeAuditRecordStore : IAuditRecordStore, IAuditChainHeadS
         IReadOnlyList<SignedAuditRecord> read;
         lock (gate)
         {
+            ChainReads++;
             read = [.. records.Where(record => record.EngagementId == engagementId).OrderBy(record => record.ClosedAtUtc)];
         }
 
@@ -122,6 +123,23 @@ internal sealed class FakeAuditRecordStore : IAuditRecordStore, IAuditChainHeadS
             records.Add(record);
             head = new AuditChainHeadState(newHead, $"etag-{++etagCounter}");
             return true;
+        }
+    }
+
+    /// <summary>How many hash-link reads were made (S13.334 item 6).</summary>
+    internal int ChainLinkReads { get; private set; }
+
+    /// <summary>How many whole-chain reads were made (S13.334 item 6: the headless anchor makes none).</summary>
+    internal int ChainReads { get; private set; }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<AuditChainLink>> GetChainLinksAsync(string engagementId, CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            ChainLinkReads++;
+            IReadOnlyList<AuditChainLink> links = [.. records.Where(record => record.EngagementId == engagementId).OrderBy(record => record.ClosedAtUtc).Select(AuditChainLink.Of)];
+            return Task.FromResult(links);
         }
     }
 

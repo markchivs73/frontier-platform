@@ -119,11 +119,25 @@ public sealed class AuditSignerTests
     }
 
     [Fact]
-    public async Task VerifyAsync_NoRecordForExecution_Throws()
+    public async Task VerifyAsync_NoRecordForExecution_ThrowsTheTypedNotFound()
     {
         var signer = Signer(new FakeAuditRecordStore());
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => signer.VerifyAsync("eng-1::wf-1", "eng-1", CancellationToken.None));
+        var ex = await Assert.ThrowsAsync<AuditRecordNotFoundException>(() => signer.VerifyAsync("eng-1::wf-1", "eng-1", CancellationToken.None));
+
+        Assert.Equal("eng-1::wf-1", ex.ExecutionId);
+    }
+
+    [Fact]
+    public async Task VerifyAsync_RecordIsInAnotherEngagementsChain_ThrowsTheTypedNotFound()
+    {
+        var store = new FakeAuditRecordStore();
+        var signer = Signer(store);
+        await signer.SignAsync(AuditRecordHasherTests.Sample(), CancellationToken.None);
+
+        var ex = await Assert.ThrowsAsync<AuditRecordNotFoundException>(() => signer.VerifyAsync("eng-1::wf-1", "eng-2", CancellationToken.None));
+
+        Assert.Equal("eng-2", ex.EngagementId);
     }
 
     [Fact]
@@ -330,6 +344,28 @@ public sealed class AuditSignerTests
         Assert.Equal(3, head.Sequence);
         Assert.Equal(2, head.UnguardedRecordCount);
         Assert.Equal(first.RecordHash, second.PreviousRecordHash);
+    }
+
+    [Fact]
+    public async Task SignAsync_ChainPredatingTheGuard_ReadsTheAnchorFromHashLinksNotWholeRecords()
+    {
+        // S13.334 item 6: the headless anchor needs only the tail's hash and the count, so it never loads a body.
+        var store = new FakeAuditRecordStore();
+        var (_, second) = SeedUnguardedChain(store);
+
+        var anchor = await Signer(store).ReadAnchorAsync("eng-1", CancellationToken.None);
+
+        Assert.Equal(new AuditChainAnchor(second.RecordHash, 2, 2, ETag: null), anchor);
+        Assert.Equal(1, store.ChainLinkReads);
+        Assert.Equal(0, store.ChainReads);
+    }
+
+    [Fact]
+    public async Task ReadAnchorAsync_EmptyEngagement_ChainsFromGenesis()
+    {
+        var anchor = await Signer(new FakeAuditRecordStore()).ReadAnchorAsync("eng-1", CancellationToken.None);
+
+        Assert.Equal(new AuditChainAnchor(AuditRecordHasher.ComputeGenesisHash("eng-1"), 0, 0, ETag: null), anchor);
     }
 
     [Fact]

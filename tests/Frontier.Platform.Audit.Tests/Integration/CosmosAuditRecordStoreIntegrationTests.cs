@@ -89,6 +89,27 @@ public sealed class CosmosAuditRecordStoreIntegrationTests : IAsyncLifetime, IDi
     }
 
     [Fact]
+    public async Task GetChainLinksAsync_ProjectsTheHashLinksInClosedOrderAndSkipsTheHead()
+    {
+        // S13.334 item 6: the headless anchor's read, against the emulator — the same order as whole records, no bodies.
+        var engagementId = $"eng-{Guid.NewGuid():N}";
+        var first = await Sign(engagementId, "wf-1", closedAtUtc: new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var second = await Sign(engagementId, "wf-2", closedAtUtc: new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc));
+        await store.CreateAsync(second, CancellationToken.None);
+        await store.CreateAsync(first, CancellationToken.None);
+        await BuildSigner().SignAsync(
+            AuditRecordHasherTests.Sample() with { ExecutionId = $"{engagementId}::wf-3", EngagementId = engagementId, WorkflowId = "wf-3", ClosedAtUtc = second.ClosedAtUtc.AddDays(1) },
+            CancellationToken.None);
+
+        var links = await ((IAuditChainHeadStore)store).GetChainLinksAsync(engagementId, CancellationToken.None);
+
+        Assert.Equal(3, links.Count);
+        Assert.Equal(AuditChainLink.Of(first), links[0]);
+        Assert.Equal(AuditChainLink.Of(second), links[1]);
+        Assert.Equal($"{engagementId}::wf-3", links[2].ExecutionId);
+    }
+
+    [Fact]
     public async Task GetAsync_NoRecordForExecutionId_ReturnsNull()
     {
         var engagementId = $"eng-{Guid.NewGuid():N}";

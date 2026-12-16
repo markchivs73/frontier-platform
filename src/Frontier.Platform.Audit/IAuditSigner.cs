@@ -20,7 +20,9 @@ public interface IAuditSigner
     /// <summary>
     /// Re-derives <paramref name="executionId"/>'s engagement chain from <c>audit-records</c>,
     /// recomputes each record's hash and signature, and reports whether the target record's
-    /// signature is valid and the chain is unbroken back to genesis.
+    /// signature is valid and the chain is unbroken back to genesis. Throws
+    /// <see cref="AuditRecordNotFoundException"/> when the engagement's chain holds no record for
+    /// <paramref name="executionId"/>.
     /// </summary>
     Task<VerificationResult> VerifyAsync(string executionId, string engagementId, CancellationToken cancellationToken);
 }
