@@ -1,5 +1,7 @@
+using Frontier.Platform.Workflow.Model;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Frontier.Platform.EventPublishing.Tests;
 
@@ -87,6 +89,51 @@ public sealed class RecordedFactSinkTests
 
         Assert.Same(malformed, Assert.Single(deadLetter.Letters).Fact);
         Assert.Equal(["frontier.execution.completed"], Assert.Single(publisher.Batches).Select(e => e.EventType));
+    }
+
+    [Theory]
+    [MemberData(nameof(BrokenOutputs))]
+    public async Task AcceptAsync_NodeFactWithABrokenOutput_IsDeadLetteredBeforeTheRealPublisher(TypedPayload output)
+    {
+        var sender = new RecordingSender();
+        var deadLetter = new RecordingDeadLetter();
+        var publisher = new EventGridPlatformEventPublisher(sender, Options.Create(EventSamples.Options()));
+        var sink = new RecordedFactSink(EventSamples.Projector(EventSamples.Options(true, EventSamples.Mapping())), publisher, deadLetter, NullLogger<RecordedFactSink>.Instance);
+        var broken = EventSamples.NodeFact(output);
+
+        await sink.AcceptAsync([broken, EventSamples.StatusFact()], CancellationToken.None);
+
+        Assert.Same(broken, Assert.Single(deadLetter.Letters).Fact);
+        Assert.Equal(["frontier.execution.completed"], Assert.Single(sender.Requests).Select(e => e.Type));
+    }
+
+    [Fact]
+    public async Task AcceptAsync_StatusFactWithAMalformedOutput_IsDeadLettered()
+    {
+        var publisher = new RecordingPublisher();
+        var deadLetter = new RecordingDeadLetter();
+        var malformed = EventSamples.StatusFact() with { Output = EventSamples.ByRefOutput() with { PayloadRef = EventSamples.Ref() with { SizeBytes = 0 } } };
+
+        await Sink(publisher, deadLetter: deadLetter).AcceptAsync([malformed], CancellationToken.None);
+
+        Assert.Same(malformed, Assert.Single(deadLetter.Letters).Fact);
+        Assert.Empty(publisher.Batches);
+    }
+
+    /// <summary>One output per defect the event's own validation would reject at publish.</summary>
+    public static TheoryData<TypedPayload> BrokenOutputs()
+    {
+        var byRef = EventSamples.ByRefOutput();
+        var reference = EventSamples.Ref();
+        return new TheoryData<TypedPayload>(
+            byRef with { PayloadRef = reference with { StorageUri = new Uri("https://frontierstaging.blob.core.windows.net/staging/rows.json?sig=x") } },
+            byRef with { PayloadRef = reference with { StorageUri = new Uri("staging/rows.json", UriKind.Relative) } },
+            byRef with { PayloadRef = reference with { StorageUri = null! } },
+            byRef with { PayloadRef = reference with { ContentHash = "not-a-hash" } },
+            byRef with { PayloadRef = reference with { ContentType = " " } },
+            byRef with { PayloadRef = reference with { SizeBytes = 0 } },
+            byRef with { Payload = EventSamples.InlineOutput().Payload },
+            EventSamples.InlineOutput() with { Facts = byRef.Facts });
     }
 
     [Fact]

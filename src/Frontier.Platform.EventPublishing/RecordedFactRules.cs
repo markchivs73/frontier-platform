@@ -1,3 +1,5 @@
+using Frontier.Platform.Workflow.Model;
+
 namespace Frontier.Platform.EventPublishing;
 
 /// <summary>What a <see cref="RecordedFact"/> must carry before it can be projected, per kind.</summary>
@@ -32,13 +34,10 @@ internal static class RecordedFactRules
         PlatformEventRules.AddIf(HasRegistryReference(fact), "an execution fact carries no registry record, transition or actor.", violations);
     }
 
-    /// <summary>
-    /// What an execution fact's kind adds: a status, or a node and its fact. Its output envelope is
-    /// validated here too, so a bad <c>payload_ref</c> is dead-lettered rather than thrown by the publisher.
-    /// </summary>
+    /// <summary>What an execution fact's kind adds: a status, or a node and its fact; and its output envelope.</summary>
     internal static void ExecutionShape(RecordedFact fact, List<string> violations)
     {
-        PlatformEventRules.Nested("output", fact.Output, violations);
+        Output(fact.Output, violations);
 
         if (fact.Kind == RecordedFactKind.ExecutionStatus)
         {
@@ -48,6 +47,22 @@ internal static class RecordedFactRules
 
         PlatformEventRules.AddIf(string.IsNullOrWhiteSpace(fact.NodeId), "a node_fact must name node_id.", violations);
         PlatformEventRules.AddIf(string.IsNullOrWhiteSpace(fact.Fact), "a node_fact must name its fact.", violations);
+    }
+
+    /// <summary>
+    /// The whole output envelope is validated (<c>TypedPayload.Validate</c>), so a fact whose output is malformed is
+    /// dead-lettered rather than thrown by the publisher. A ref with no storage URI is named here first, because
+    /// <c>PayloadRef.Validate</c> would dereference it and throw a non-contract exception that stalls the feed.
+    /// </summary>
+    internal static void Output(TypedPayload? output, List<string> violations)
+    {
+        if (output?.PayloadRef is { StorageUri: null })
+        {
+            violations.Add("output: payload_ref: storage_uri must be present.");
+            return;
+        }
+
+        PlatformEventRules.Nested("output", output, violations);
     }
 
     /// <summary>A registry fact names the record, its version, the transition and the actor, and nothing of an execution.</summary>

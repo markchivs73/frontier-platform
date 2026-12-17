@@ -4404,7 +4404,13 @@ batch is published as one batch. Tests: `RecordedFactSinkTests.AcceptAsync_Malfo
 `ContractViolationException`, stalling the feed after all (found by the run-6 pr-verifier). `RecordedFactRules` now
 validates `output` with the same nested rule the event uses, so such a fact is dead-lettered with an
 `output: payload_ref: …` violation (`RecordedFactTests.Validate_NodeFactWhoseOutputRefCarriesAQuery_NamesTheOutputViolation`,
-`RecordedFactSinkTests.AcceptAsync_NodeFactWithAnInvalidOutputRef_IsDeadLetteredAndTheRestPublish`).
+`RecordedFactSinkTests.AcceptAsync_NodeFactWithAnInvalidOutputRef_IsDeadLetteredAndTheRestPublish`, and
+`…_NodeFactWithABrokenOutput_IsDeadLetteredBeforeTheRealPublisher`, which drives eight output defects through the real
+`EventGridPlatformEventPublisher`). The whole output envelope is checked (`TypedPayload.Validate`), so a status fact or
+an unmapped node fact with a malformed output is also dead-lettered, as is an output that breaks the
+payload/payload_ref/facts exclusivity rule (`…_StatusFactWithAMalformedOutput_IsDeadLettered`). A ref with no
+storage URI is named before that check (`output: payload_ref: storage_uri must be present.`), because
+`PayloadRef.Validate` would dereference it and throw a non-contract exception that stalls the feed.
 *Proposed (run 6) — pending Mark:*
 - *The seam is a port, and it has no default.* `IRecordedFactDeadLetter.DeadLetterAsync(fact, violations, ct)`, one
   call per skipped fact. `AddFrontierEventPublishing` registers no implementation, so a host that does not supply one
