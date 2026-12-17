@@ -4597,8 +4597,8 @@ reversed by Mark on 2026-11-07.
 
 **Proposed (run 6) — pending Mark.**
 - *The hashed form.* The stamp and the gate hash the stored draft definition, before contract embedding and
-  before the version number is stamped. The published hash covers the version number, so it can never equal a
-  run's. A run executes with its contracts embedded; if a contract gains a version between run and approve, the
+  before the version number is stamped. The published hash covers the version number publish stamps, so it differs
+  from a run's unless the stored draft already carried that number and embedding added nothing. A run executes with its contracts embedded; if a contract gains a version between run and approve, the
   run still binds. *Alternative:* hash the embedded definition at both ends, which binds the contract pins too
   but moves the gate after `EmbedAsync`, away from the other preconditions.
 - *Runs without a hash.* A run started before this release binds by draft revision, which is exact because
@@ -4624,8 +4624,10 @@ reversed by Mark on 2026-11-07.
 **Surface.** One new public type (`PublishEvidenceMissingException`) and one new optional member
 (`TestRunDocument.DefinitionHash`). No interface member changes. Behaviour change: `ApproveAsync` now refuses
 without a passing run, so a caller that approves without running the sandbox first (tests, seed scripts) must
-run it. Release: **minor**, not scoped `!`: the refusal type derives from `InvalidOperationException`, which
-callers already map as a lifecycle refusal.
+run it. Release: **minor**, not scoped `!`: no signature changes. The refusal type derives from
+`InvalidOperationException`, but the consumer's `LifecycleRefusal` (S13.350) handles only that exact type, so the
+consumer must map `PublishEvidenceMissingException` when it bumps (see *What the consumer does*); until then its own
+evidence pre-check refuses first.
 
 **What the consumer does.** After bumping: map `PublishEvidenceMissingException` to its existing 409
 `test_run_evidence_missing`, swap `PublishEvidence`'s binding to the hash (with the same revision fallback), and

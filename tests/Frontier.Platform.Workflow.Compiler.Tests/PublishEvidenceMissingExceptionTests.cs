@@ -18,7 +18,7 @@ public sealed class PublishEvidenceMissingExceptionTests
     }
 
     [Fact]
-    public void IsAnInvalidOperationException_SoExistingRefusalMappingsStillCatchIt()
+    public void IsAnInvalidOperationException()
     {
         Assert.IsAssignableFrom<InvalidOperationException>(new PublishEvidenceMissingException("prop-1", "sha256:abc"));
     }
