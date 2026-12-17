@@ -4567,6 +4567,74 @@ the decide check, the inbox and the unroutable-gate scan; read `IApprovalChangeF
   20 so `ApprovalEscalated` carries the same list as `escalated_to_roles`. Why: D2 chose a list so per-role overrides
   need no migration, and doc 06 §11's single-role signature is an unbuilt older sketch.
 
+## ADR-PA58 — approval refuses a revision with no passing sandbox run, bound by definition hash
+
+Consumer task S13.316, the platform half of consumer S13.244 ("publishing needs evidence"). *Decided (Mark,
+2026-12-16):* S13.244's D1–D7 as its brief recommends (paraphrased from the run-6 brief; the consumer plan
+entry records the decision once the run-6 decisions `[meta]` PR merges) (consumer `docs/state/proposals/S13.244-publish-evidence.md`):
+a passing run is status `completed` and success true, in either gate mode, and a null status never passes; the
+7-day window; unconditional, with no `RequirePassingTestRun` flag, since D6 recommends unconditional.
+
+**Why.** The consumer API has refused an approve without evidence since 2026-11-25, but
+`DefinitionLifecycleService.ApproveAsync` still approved a revision with no passing run, and a run could only be
+bound by draft revision because `TestRunDocument` carried no hash. Doc 13 §5's "advisory, not blocking" was
+reversed by Mark on 2026-11-07.
+
+**Decision.**
+1. *The stamp.* `TestRunService.StartAsync` writes `definitionHash` on every new `TestRunDocument` (a blocked run
+   too): `IDefinitionCompiler.ComputeDefinitionHash` over the stored draft definition, before contract embedding
+   and before the version number is stamped. That is not the form publish hashes (publish hashes the embedded,
+   version-stamped definition); see *The hashed form* below, which is pending Mark. It is optional and additive;
+   older documents have none.
+2. *The gate.* `ApproveAsync` refuses with `PublishEvidenceMissingException` (derives from
+   `InvalidOperationException`; carries `ProposalId` and `DefinitionHash`) unless one of the workflow's runs
+   completed and succeeded, binds, and completed no more than 7 days ago (`TestRunDocument.SandboxRetentionSeconds`).
+   It runs after the proposal-state, distinct-approver, revision and report checks, and before re-validation,
+   contract pinning and any write. Nothing is written on a refusal. It is unconditional; `PublishGovernanceConfig`
+   is unchanged.
+3. *The comments.* The `TestRunDocument`, `IDefinitionStore` and `TestRunService` comments that said "advisory
+   evidence only" now say a passing run is the evidence approval requires.
+
+**Proposed (run 6) — pending Mark.**
+- *The hashed form.* The stamp and the gate hash the stored draft definition, before contract embedding and
+  before the version number is stamped. The published hash covers the version number publish stamps, so it differs
+  from a run's unless the stored draft already carried that number and embedding added nothing. A run executes with its contracts embedded; if a contract gains a version between run and approve, the
+  run still binds. *Alternative:* hash the embedded definition at both ends, which binds the contract pins too
+  but moves the gate after `EmbedAsync`, away from the other preconditions.
+- *Runs without a hash.* A run started before this release binds by draft revision, which is exact because
+  every save mints a revision; a stamped hash always wins over the revision. *Alternative:* hash only, which
+  refuses every in-flight proposal until its draft is re-run, for up to 7 days after the bump.
+- *The rule stays internal.* `PublishTestRunEvidence` is internal; the consumer keeps its own `PublishEvidence`
+  selector for A5's display and swaps its binding to the hash after the bump. *Alternative:* make the rule public
+  so the consumer reuses it, adding public surface.
+
+*Agreed with Fable (run 6), pending Mark's sight:*
+- *The ADR number.* Written as PA57; run 6's S13.245 platform branch also took PA57 and merged first (#233), so this
+  ADR was renumbered to PA58 when main was merged in (2026-12-17), with its citations in the Compiler code, tests and
+  `README.md`. An ADR number is a label, not architecture or a wire contract, so renumbering reverses nothing.
+- *The gate is its own step, not inside `LoadApprovableAsync`.* The order is `LoadApprovableAsync` (proposal in
+  review, distinct approver, draft revision, report exists), then `RequirePassingTestRunAsync`, then re-validation,
+  embedding, the conversation drop and the publish; that keeps the gate among the preconditions and before any
+  write, as "beside the distinct-approver and revision checks" intends. `LoadApprovableAsync` holds the guards that
+  need no reads beyond loading, and folding a run listing and hash into it would break the method-length bar; a
+  wrong approver or stale revision is still reported before missing evidence. The consumer also reports a wrong
+  approver first. It catches a stale revision only through S13.280's best-effort auto-withdrawal, so a stale proposal
+  whose withdrawal failed gets 409 `test_run_evidence_missing` first.
+- The hashed form above (stored draft, before embedding and the version stamp, against the consumer entry's "the
+  same form publish hashes") is not settled by these rulings and stays pending Mark.
+
+**Surface.** One new public type (`PublishEvidenceMissingException`) and one new optional member
+(`TestRunDocument.DefinitionHash`). No interface member changes. Behaviour change: `ApproveAsync` now refuses
+without a passing run, so a caller that approves without running the sandbox first (tests, seed scripts) must
+run it. Release: **minor**, not scoped `!`: no signature changes. The refusal type derives from
+`InvalidOperationException`, but the consumer's `LifecycleRefusal` (S13.350) handles only that exact type, so the
+consumer must map `PublishEvidenceMissingException` when it bumps (see *What the consumer does*); until then its own
+evidence pre-check refuses first.
+
+**What the consumer does.** After bumping: map `PublishEvidenceMissingException` to its existing 409
+`test_run_evidence_missing`, swap `PublishEvidence`'s binding to the hash (with the same revision fallback), and
+amend doc 13 §5.
+
 ## Consumer S13.328 (a2) — a lost compensation is contained, not repaired (2026-11-25 run 3; triage 2026-11-24, accepted block)
 
 `MappingGovernanceService` and `RoleDefinitionGovernanceService` called `IMappingDecisionRecorder.RecordCompensationAsync` unguarded, at eight places. Four of them were `catch { compensate; throw; }` and four were lost races that retry. A recorder whose compensation threw therefore replaced the store's failure, or aborted the retry. The consumer's own recorder already contained the failure (consumer S13.326), but the port did not require it.

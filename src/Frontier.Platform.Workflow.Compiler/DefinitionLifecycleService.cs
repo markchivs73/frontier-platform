@@ -299,6 +299,7 @@ public sealed class DefinitionLifecycleService : IDefinitionLifecycleService
         if (string.IsNullOrEmpty(approverId)) throw new ArgumentException("Approver ID required", nameof(approverId));
 
         var (proposal, draft) = await LoadApprovableAsync(proposalId, approverId, ct);
+        await RequirePassingTestRunAsync(proposal, draft, ct);
         await RevalidateAsync(proposal, draft, ct);
 
         // Pin the contracts before anything changes state, so a contract that cannot be pinned
@@ -362,6 +363,20 @@ public sealed class DefinitionLifecycleService : IDefinitionLifecycleService
             ?? throw new InvalidOperationException($"Validation report not found for revision {proposal.DraftRevision}");
 
         return (proposal, draft);
+    }
+
+    /// <summary>
+    /// Refuses the approval unless a passing sandbox run of the proposed definition completed inside the
+    /// retention window (consumer S13.316, ADR-PA58): the run's definition hash must match the stored draft's
+    /// (hashed before contract embedding and the version stamp, as the run hashed it), or, for a run started
+    /// before the hash was stamped, its draft revision.
+    /// </summary>
+    private async Task RequirePassingTestRunAsync(PublishProposalDocument proposal, DefinitionDraftDocument draft, CancellationToken ct)
+    {
+        var definitionHash = _compiler.ComputeDefinitionHash(draft.Definition);
+        var runs = await _store.ListTestRunsAsync(proposal.WorkflowId, ct);
+        if (PublishTestRunEvidence.Select(runs, draft.DraftRevision, definitionHash, DateTime.UtcNow) is null)
+            throw new PublishEvidenceMissingException(proposal.Id, definitionHash);
     }
 
     /// <summary>

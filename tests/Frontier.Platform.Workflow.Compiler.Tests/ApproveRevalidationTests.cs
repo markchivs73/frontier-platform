@@ -27,6 +27,7 @@ public sealed class ApproveRevalidationTests
         _store.Setup(s => s.GetProposalAsync(ProposalId, It.IsAny<CancellationToken>())).ReturnsAsync(Proposal());
         _store.Setup(s => s.GetDraftAsync(WorkflowId, It.IsAny<CancellationToken>())).ReturnsAsync(Draft(WorkflowDefinitionFixture.MinimalDefinition()));
         _store.Setup(s => s.GetValidationReportAsync(WorkflowId, Revision, It.IsAny<CancellationToken>())).ReturnsAsync(ReportDocument());
+        _store.Setup(s => s.ListTestRunsAsync(WorkflowId, It.IsAny<CancellationToken>())).ReturnsAsync([PassingTestRun.Of(WorkflowId, Revision)]);
         _store.Setup(s => s.GetAllVersionsAsync(WorkflowId, It.IsAny<CancellationToken>())).ReturnsAsync([]);
         _store.Setup(s => s.ApproveAndPublishAsync(It.IsAny<PublishProposalDocument>(), It.IsAny<DefinitionVersionDocument>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);

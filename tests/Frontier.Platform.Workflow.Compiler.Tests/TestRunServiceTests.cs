@@ -159,6 +159,39 @@ public sealed class TestRunServiceTests
         _executor.Verify(e => e.StartAsync(It.IsAny<string>(), It.Is<WorkflowDefinition>(d => d.Contracts == pinned), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    /// <summary>S13.316: the run records the hash of the stored draft it started from.</summary>
+    [Fact]
+    public async Task StartAsync_StampsTheDraftsDefinitionHashOnTheRunDocument()
+    {
+        var validator = new DefinitionValidator([]);
+        _store.Setup(s => s.GetDraftAsync("wf-test", It.IsAny<CancellationToken>())).ReturnsAsync(Draft());
+        _compiler.Setup(c => c.ValidateStructural(It.IsAny<WorkflowDefinition>())).Returns([]);
+        _compiler.Setup(c => c.ComputeDefinitionHash(It.IsAny<WorkflowDefinition>())).Returns((WorkflowDefinition d) => validator.ComputeDefinitionHash(d));
+        _executor.Setup(e => e.StartAsync(It.IsAny<string>(), It.IsAny<WorkflowDefinition>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("0199f0c2e4a17b3c9d5e6f708192a3b4");
+        SetupPersistCapture(out var persisted);
+
+        await _service.StartAsync("wf-test", new TestRunRequest { SampleInputs = new { }, GateMode = TestRunGateMode.AutoApprove }, CancellationToken.None);
+
+        Assert.Equal(validator.ComputeDefinitionHash(Draft().Definition), persisted()!.DefinitionHash);
+        Assert.Equal("rev-1", persisted()!.DraftRevision);
+    }
+
+    /// <summary>S13.316: a run blocked at start records the hash too; it never passes, so it is never evidence.</summary>
+    [Fact]
+    public async Task StartAsync_BlockedRun_StampsTheDefinitionHashToo()
+    {
+        _store.Setup(s => s.GetDraftAsync("wf-test", It.IsAny<CancellationToken>())).ReturnsAsync(Draft());
+        _compiler.Setup(c => c.ValidateStructural(It.IsAny<WorkflowDefinition>()))
+            .Returns([new ValidationFinding("DAG-ness", ValidationSeverity.Error, "cycle detected")]);
+        _compiler.Setup(c => c.ComputeDefinitionHash(It.IsAny<WorkflowDefinition>())).Returns("sha256:blocked");
+        SetupPersistCapture(out var persisted);
+
+        await _service.StartAsync("wf-test", new TestRunRequest { SampleInputs = new { }, GateMode = TestRunGateMode.AutoApprove }, CancellationToken.None);
+
+        Assert.Equal("sha256:blocked", persisted()!.DefinitionHash);
+    }
+
     [Fact]
     public void Constructor_RefusesANullEmbedder()
     {

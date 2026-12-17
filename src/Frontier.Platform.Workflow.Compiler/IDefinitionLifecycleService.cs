@@ -55,9 +55,12 @@ public interface IDefinitionLifecycleService
         throw new NotSupportedException($"{GetType().Name} does not implement {nameof(ProposePublishAsync)} with a title and change summary.");
 
     /// <summary>
-    /// Approve a publish proposal: re-validate the proposed revision against the live registries,
-    /// then record the approval, the new version and the current-version pointer together (doc 13 §3).
+    /// Approve a publish proposal: require a passing sandbox test run of the proposed definition,
+    /// re-validate the proposed revision against the live registries, then record the approval, the new version and the current-version pointer together (doc 13 §3).
     /// </summary>
+    /// <exception cref="PublishEvidenceMissingException">
+    /// The revision has no passing sandbox test run in the last 7 days (S13.316); nothing was written.
+    /// </exception>
     /// <exception cref="PublishRevalidationException">The revision no longer passes validation; nothing was written.</exception>
     /// <exception cref="InvalidOperationException">
     /// The proposal cannot be approved (missing, decided, stale, or lost a race); nothing was written. Also

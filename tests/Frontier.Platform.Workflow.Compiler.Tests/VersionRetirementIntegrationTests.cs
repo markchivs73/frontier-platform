@@ -169,6 +169,7 @@ public sealed class VersionRetirementIntegrationTests : IAsyncLifetime, IDisposa
             Findings: [],
             ResourceVersions: new Dictionary<string, string>());
         var proposal = await lifecycle.ProposePublishAsync(workflowId, draft.DraftRevision, report, "user:mark", CancellationToken.None);
+        await store.PersistTestRunAsync(PassingTestRun.Of(workflowId, draft.DraftRevision), CancellationToken.None);
         return proposal.ProposalId;
     }
 

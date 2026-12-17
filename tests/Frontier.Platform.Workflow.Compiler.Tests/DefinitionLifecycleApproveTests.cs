@@ -61,6 +61,7 @@ public sealed class DefinitionLifecycleApproveTests
         _store.Setup(s => s.GetProposalAsync(ProposalId, It.IsAny<CancellationToken>())).ReturnsAsync(Proposal());
         _store.Setup(s => s.GetDraftAsync(WorkflowId, It.IsAny<CancellationToken>())).ReturnsAsync(Draft());
         _store.Setup(s => s.GetValidationReportAsync(WorkflowId, Revision, It.IsAny<CancellationToken>())).ReturnsAsync(Report());
+        _store.Setup(s => s.ListTestRunsAsync(WorkflowId, It.IsAny<CancellationToken>())).ReturnsAsync([PassingTestRun.Of(WorkflowId, Revision)]);
         _store.Setup(s => s.ApproveAndPublishAsync(It.IsAny<PublishProposalDocument>(), It.IsAny<DefinitionVersionDocument>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         ArrangeRevalidation(ValidationOutcome.Pass);
@@ -155,7 +156,10 @@ public sealed class DefinitionLifecycleApproveTests
         VerifyPublished(d => d.DefinitionVersion == 2 && d.Definition.DefinitionVersion == 2);
     }
 
-    /// <summary>S13.273: the hash is taken over the definition already carrying its version, once.</summary>
+    /// <summary>
+    /// S13.273: the published hash is taken over the definition already carrying its version, once. The
+    /// other hash is S13.316's evidence check, over the draft as it stands.
+    /// </summary>
     [Fact]
     public async Task ApproveAsync_HashesTheDefinitionAfterStampingItsVersion()
     {
@@ -164,8 +168,9 @@ public sealed class DefinitionLifecycleApproveTests
 
         await _service.ApproveAsync(ProposalId, "user:approver", CancellationToken.None);
 
-        _compiler.Verify(c => c.ComputeDefinitionHash(It.IsAny<WorkflowDefinition>()), Times.Once);
+        _compiler.Verify(c => c.ComputeDefinitionHash(It.IsAny<WorkflowDefinition>()), Times.Exactly(2));
         _compiler.Verify(c => c.ComputeDefinitionHash(It.Is<WorkflowDefinition>(d => d.DefinitionVersion == 2)), Times.Once);
+        _compiler.Verify(c => c.ComputeDefinitionHash(It.Is<WorkflowDefinition>(d => d.DefinitionVersion == 0)), Times.Once);
     }
 
     /// <summary>
@@ -336,6 +341,7 @@ public sealed class DefinitionLifecycleApproveTests
         _store.Setup(s => s.GetProposalAsync(ProposalId, It.IsAny<CancellationToken>())).ReturnsAsync(Proposal());
         _store.Setup(s => s.GetDraftAsync(WorkflowId, It.IsAny<CancellationToken>())).ReturnsAsync(Draft());
         _store.Setup(s => s.GetValidationReportAsync(WorkflowId, Revision, It.IsAny<CancellationToken>())).ReturnsAsync(Report());
+        _store.Setup(s => s.ListTestRunsAsync(WorkflowId, It.IsAny<CancellationToken>())).ReturnsAsync([PassingTestRun.Of(WorkflowId, Revision)]);
         ArrangeRevalidation(ValidationOutcome.Pass);
         _store.Setup(s => s.GetAllVersionsAsync(WorkflowId, It.IsAny<CancellationToken>())).ReturnsAsync([]);
         _store.Setup(s => s.ApproveAndPublishAsync(It.IsAny<PublishProposalDocument>(), It.IsAny<DefinitionVersionDocument>(), It.IsAny<CancellationToken>()))

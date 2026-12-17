@@ -15,7 +15,7 @@ public interface IDefinitionValidationRule
 
     /// <summary>
     /// Execution tier: Pure (no I/O, runs per debounced edit in-circuit), Resourced (reads registries),
-    /// or Runtime (executes—sandbox test-run, advisory only).
+    /// or Runtime (executes—sandbox test-run; a passing run now gates approval, ADR-PA58).
     /// </summary>
     RuleTier Tier { get; }
 
