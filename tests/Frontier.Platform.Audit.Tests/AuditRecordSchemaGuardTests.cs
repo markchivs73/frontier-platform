@@ -54,7 +54,7 @@ public sealed class AuditRecordSchemaGuardTests
 
     [Fact]
     public void EnsureReadable_NullRecord_Throws() =>
-        Assert.Throws<ArgumentNullException>(() => AuditRecordSchemaGuard.EnsureReadable(null!));
+        Assert.Throws<ArgumentNullException>(() => AuditRecordSchemaGuard.EnsureReadable((SignedAuditRecord)null!));
 
     [Theory]
     [InlineData("2.0", "2")]
@@ -69,4 +69,29 @@ public sealed class AuditRecordSchemaGuardTests
     [InlineData("  ")]
     public void MajorOf_MissingVersion_Throws(string? schemaVersion) =>
         Assert.ThrowsAny<ArgumentException>(() => AuditRecordSchemaGuard.MajorOf(schemaVersion!));
+
+    [Fact]
+    public void EnsureReadable_LinkOfTheCurrentSchema_ReturnsTheSameLink()
+    {
+        var link = AuditChainLink.Of(RecordWithVersion(AuditRecordSchemaGuard.CurrentSchemaVersion));
+
+        Assert.Same(link, AuditRecordSchemaGuard.EnsureReadable(link));
+    }
+
+    [Fact]
+    public void EnsureReadable_LinkOfAPreRenameRecord_ThrowsNamingTheRecordAndItsVersion()
+    {
+        // S13.334 item 6: the projected anchor read must refuse what the whole-record read refused, so an
+        // unreadable record never becomes a headless append's silent predecessor.
+        var link = AuditChainLink.Of(RecordWithVersion("1.0"));
+
+        var ex = Assert.Throws<ContractViolationException>(() => AuditRecordSchemaGuard.EnsureReadable(link));
+
+        Assert.Contains(link.ExecutionId, ex.Message, StringComparison.Ordinal);
+        Assert.Contains("'1.0'", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EnsureReadable_NullLink_Throws() =>
+        Assert.Throws<ArgumentNullException>(() => AuditRecordSchemaGuard.EnsureReadable((AuditChainLink)null!));
 }

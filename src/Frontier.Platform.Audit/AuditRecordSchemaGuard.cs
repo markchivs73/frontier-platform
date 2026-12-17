@@ -28,14 +28,32 @@ internal static class AuditRecordSchemaGuard
     internal static SignedAuditRecord EnsureReadable(SignedAuditRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
+        Ensure(record.ExecutionId, record.SchemaVersion);
+        return record;
+    }
 
-        if (MajorOf(record.SchemaVersion) == MajorOf(CurrentSchemaVersion))
+    /// <summary>
+    /// Returns <paramref name="link"/> when the record it was projected from is readable, and throws as
+    /// <see cref="EnsureReadable(SignedAuditRecord)"/> does otherwise (S13.334 item 6: the projected anchor read
+    /// refuses what the whole-record read refused).
+    /// </summary>
+    internal static AuditChainLink EnsureReadable(AuditChainLink link)
+    {
+        ArgumentNullException.ThrowIfNull(link);
+        Ensure(link.ExecutionId, link.SchemaVersion);
+        return link;
+    }
+
+    /// <summary>Throws <see cref="ContractViolationException"/> unless <paramref name="schemaVersion"/>'s major is the one this build reads.</summary>
+    internal static void Ensure(string executionId, string schemaVersion)
+    {
+        if (MajorOf(schemaVersion) == MajorOf(CurrentSchemaVersion))
         {
-            return record;
+            return;
         }
 
         throw new ContractViolationException(
-            $"Audit record '{record.ExecutionId}' has schema_version '{record.SchemaVersion}', which this build cannot read "
+            $"Audit record '{executionId}' has schema_version '{schemaVersion}', which this build cannot read "
             + $"(expected major {MajorOf(CurrentSchemaVersion)}). Its signature would fail recomputation and be indistinguishable "
             + "from tampering, so it is refused rather than returned. Records written before the artifact-vocabulary rename are "
             + "not migrated — see ADR-PA4.");
