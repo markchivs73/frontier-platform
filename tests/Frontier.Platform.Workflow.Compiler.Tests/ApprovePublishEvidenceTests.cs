@@ -89,6 +89,58 @@ public sealed class ApprovePublishEvidenceTests
         VerifyNothingValidatedOrWritten();
     }
 
+    /// <summary>The revision check comes before the gate: a stale draft is refused as edited, and no run is read.</summary>
+    [Fact]
+    public async Task ApproveAsync_DraftEditedSinceProposal_IsRefusedBeforeTheRunsAreRead()
+    {
+        _store.Setup(s => s.GetDraftAsync(WorkflowId, It.IsAny<CancellationToken>())).ReturnsAsync(_draft with { DraftRevision = "rev-2" });
+        ArrangeRuns();
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(ApproveAsync);
+
+        Assert.IsNotType<PublishEvidenceMissingException>(ex);
+        _store.Verify(s => s.ListTestRunsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>The gate comes before embedding: a refused approval pins no contract.</summary>
+    [Fact]
+    public async Task ApproveAsync_NoPassingRun_EmbedsNothing()
+    {
+        var embedder = new Mock<IDefinitionContractEmbedder>();
+        ArrangeRuns();
+
+        await Assert.ThrowsAsync<PublishEvidenceMissingException>(() => Service(embedder: embedder.Object).ApproveAsync(ProposalId, "user:approver", CancellationToken.None));
+
+        embedder.Verify(e => e.EmbedAsync(It.IsAny<WorkflowDefinition>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>
+    /// The gate comes before the S13.294 drop: with history off, where an approval would drop the conversation,
+    /// a refused one drops nothing.
+    /// </summary>
+    [Fact]
+    public async Task ApproveAsync_NoPassingRunWithHistoryOff_DropsNoConversation()
+    {
+        ArrangeRuns();
+        var service = new DefinitionLifecycleService(_store.Object, _compiler.Object, NoRegistryContracts.Embedder, null, new ChatDesignerHistoryOptions { HistoryEnabled = false });
+
+        await Assert.ThrowsAsync<PublishEvidenceMissingException>(() => service.ApproveAsync(ProposalId, "user:approver", CancellationToken.None));
+
+        _store.Verify(s => s.DeleteDesignConversationAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>Control for the test above: the same approval with a passing run does drop the conversation.</summary>
+    [Fact]
+    public async Task ApproveAsync_PassingRunWithHistoryOff_DropsTheConversation()
+    {
+        ArrangeRuns(PassingTestRun.Of(WorkflowId, Revision, DraftHash));
+        var service = new DefinitionLifecycleService(_store.Object, _compiler.Object, NoRegistryContracts.Embedder, null, new ChatDesignerHistoryOptions { HistoryEnabled = false });
+
+        await service.ApproveAsync(ProposalId, "user:approver", CancellationToken.None);
+
+        _store.Verify(s => s.DeleteDesignConversationAsync(WorkflowId, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     [Fact]
     public async Task ApproveAsync_PassingRunOfTheDraftsDefinitionHash_Publishes()
     {

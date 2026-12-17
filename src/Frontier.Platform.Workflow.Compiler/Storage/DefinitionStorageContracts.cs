@@ -252,9 +252,11 @@ public sealed record TestRunDocument
     public string? EngagementId { get; init; }
     [JsonPropertyName("draftRevision")]
     public required string DraftRevision { get; init; }
-    // S13.316 (ADR-PA58): the hash of the stored draft definition the run started from (JCS over the canonical
-    // bytes, the hash field blank; before contract embedding). Approval binds a run to the proposal by it.
-    // Optional: a document written before this field has none and binds by draftRevision (7-day TTL).
+    /// <summary>
+    /// S13.316 (ADR-PA58): the hash of the stored draft definition the run started from (JCS over the canonical
+    /// bytes, the hash field blank; before contract embedding). Approval binds a run to the proposal by it.
+    /// Optional: a document written before this field has none and binds by <c>draftRevision</c> (7-day TTL).
+    /// </summary>
     [JsonPropertyName("definitionHash")]
     public string? DefinitionHash { get; init; }
     [JsonPropertyName("startedAtUtc")]
