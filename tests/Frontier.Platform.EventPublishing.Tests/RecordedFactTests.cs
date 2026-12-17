@@ -62,6 +62,25 @@ public sealed class RecordedFactTests
     }
 
     [Fact]
+    public void Validate_NodeFactWhoseOutputRefHasNoStorageUri_NamesItWithoutThrowingANullReference() =>
+        Assert.Equal(
+            ["output: payload_ref: storage_uri must be present."],
+            Assert.Throws<ContractViolationException>(EventSamples.NodeFact(EventSamples.ByRefOutput() with { PayloadRef = EventSamples.Ref() with { StorageUri = null! } }).Validate).Violations);
+
+    /// <summary>Every event projected from an accepted fact passes the publisher's own validation.</summary>
+    [Fact]
+    public void ProjectWellFormed_EveryAcceptedSampleFact_YieldsOnlyEventsThatValidate()
+    {
+        var projector = EventSamples.Projector(EventSamples.Options(true, EventSamples.Mapping()));
+        RecordedFact[] accepted = [EventSamples.NodeFact(), EventSamples.NodeFact(EventSamples.InlineOutput()), EventSamples.StatusFact(), EventSamples.RegistryFact()];
+
+        var events = accepted.SelectMany(fact => { Assert.Empty(RecordedFactRules.Violations(fact)); return projector.ProjectWellFormed(fact); }).ToList();
+
+        Assert.NotEmpty(events);
+        Assert.All(events, e => e.Validate());
+    }
+
+    [Fact]
     public void Validate_ExecutionFactWithoutDefinitionVersion_Throws() =>
         Assert.Equal(
             "an execution fact must carry definition_version of at least 1.",

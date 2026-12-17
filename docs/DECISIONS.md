@@ -4399,18 +4399,30 @@ each malformed one at Warning with its fact id, kind and violations (no content:
 values), and hands it with its violations to the new consumer-owned port `IRecordedFactDeadLetter`. The rest of the
 batch is published as one batch. Tests: `RecordedFactSinkTests.AcceptAsync_MalformedFactInTheBatch_IsSkippedAndTheRestPublish`,
 `…_MalformedFact_IsDeadLetteredWithItsViolations`, `…_MalformedFact_IsLoggedAsAWarningNamingTheFactAndItsViolations`,
-`…_PublisherFails_Throws_SoTheFeedIsNotCheckpointed`. *Amended 2026-12-17:* the triage did not check an execution fact's `output`, so a node_fact whose
-`payload_ref` was malformed passed it and the publisher's `PlatformEvent.Validate` then threw a permanent
-`ContractViolationException`, stalling the feed after all (found by the run-6 pr-verifier). `RecordedFactRules` now
-validates `output` with the same nested rule the event uses, so such a fact is dead-lettered with an
-`output: payload_ref: …` violation (`RecordedFactTests.Validate_NodeFactWhoseOutputRefCarriesAQuery_NamesTheOutputViolation`,
-`RecordedFactSinkTests.AcceptAsync_NodeFactWithAnInvalidOutputRef_IsDeadLetteredAndTheRestPublish`, and
-`…_NodeFactWithABrokenOutput_IsDeadLetteredBeforeTheRealPublisher`, which drives eight output defects through the real
-`EventGridPlatformEventPublisher`). The whole output envelope is checked (`TypedPayload.Validate`), so a status fact or
-an unmapped node fact with a malformed output is also dead-lettered, as is an output that breaks the
-payload/payload_ref/facts exclusivity rule (`…_StatusFactWithAMalformedOutput_IsDeadLettered`). A ref with no
-storage URI is named before that check (`output: payload_ref: storage_uri must be present.`), because
-`PayloadRef.Validate` would dereference it and throw a non-contract exception that stalls the feed.
+`…_PublisherFails_Throws_SoTheFeedIsNotCheckpointed`. *Amended 2026-12-17:* the triage did not check an execution fact's `output`. A node_fact whose output ref was
+malformed and that matched a business mapping passed it; `EventGridPlatformEventPublisher` then ran
+`PlatformEvent.Validate`, which threw a permanent `ContractViolationException` (or, for a ref with no storage URI,
+`PayloadRef.Validate` threw a `NullReferenceException`), so the feed stalled after all (found by the run-6
+pr-verifier). `RecordedFactRules.Output` now validates the output envelope at triage, so such a fact is dead-lettered
+with an `output: …` violation and the rest of the batch publishes
+(`RecordedFactSinkTests.AcceptAsync_NodeFactWithABrokenOutput_IsDeadLetteredBeforeTheRealPublisher`, six ref defects
+through the real publisher; `RecordedFactTests.Validate_NodeFactWhoseOutputRefCarriesAQuery_NamesTheOutputViolation`).
+A ref with no storage URI is named first, as `output: payload_ref: storage_uri must be present.`, so the dereference
+never runs (`RecordedFactTests.Validate_NodeFactWhoseOutputRefHasNoStorageUri_NamesItWithoutThrowingANullReference`);
+that early return reports only this violation for the output. Every event projected from an accepted sample fact
+passes the publisher's validation (`RecordedFactTests.ProjectWellFormed_EveryAcceptedSampleFact_YieldsOnlyEventsThatValidate`);
+that no other accepted fact can fail at publish rests on reading each `PlatformEventRules` rule against
+`RecordedFactRules`. Against main's triage, all eleven of the new sink tests fail.
+
+*Proposed (2026-12-17) — pending Mark:* the check covers the **whole** output envelope (`TypedPayload.Validate`), not
+only the ref of a mapped node fact. That also dead-letters three kinds of fact that never stalled the feed: a status
+fact with a malformed output (status events never carry it;
+`RecordedFactSinkTests.AcceptAsync_StatusFactWithAMalformedOutput_IsDeadLettered`), an unmapped node fact with one (it
+yields no event; `…_UnmappedNodeFactWithAMalformedOutput_IsDeadLetteredAndTheRestPublish`), and an output that breaks the
+payload/payload_ref/facts exclusivity rule, which the event does not carry and which used to publish (rows 7–8 of the
+real-publisher theory). Reason: B3 says a malformed fact is skipped, and a recorded fact with a malformed envelope is
+malformed whatever the publisher would have done with it. *Alternative:* check only `output.payload_ref`, and only on a
+node fact that a mapping matches, which changes nothing that did not stall.
 *Proposed (run 6) — pending Mark:*
 - *The seam is a port, and it has no default.* `IRecordedFactDeadLetter.DeadLetterAsync(fact, violations, ct)`, one
   call per skipped fact. `AddFrontierEventPublishing` registers no implementation, so a host that does not supply one

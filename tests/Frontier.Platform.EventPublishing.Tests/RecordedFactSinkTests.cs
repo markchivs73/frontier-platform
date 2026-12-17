@@ -108,6 +108,19 @@ public sealed class RecordedFactSinkTests
     }
 
     [Fact]
+    public async Task AcceptAsync_UnmappedNodeFactWithAMalformedOutput_IsDeadLetteredAndTheRestPublish()
+    {
+        var publisher = new RecordingPublisher();
+        var deadLetter = new RecordingDeadLetter();
+        var malformed = EventSamples.NodeFact(EventSamples.ByRefOutput() with { PayloadRef = EventSamples.Ref() with { ContentHash = "not-a-hash" } }) with { NodeId = "unmapped-node" };
+
+        await Sink(publisher, deadLetter: deadLetter).AcceptAsync([malformed, EventSamples.StatusFact()], CancellationToken.None);
+
+        Assert.Same(malformed, Assert.Single(deadLetter.Letters).Fact);
+        Assert.Equal(["frontier.execution.completed"], Assert.Single(publisher.Batches).Select(e => e.EventType));
+    }
+
+    [Fact]
     public async Task AcceptAsync_StatusFactWithAMalformedOutput_IsDeadLettered()
     {
         var publisher = new RecordingPublisher();
@@ -120,7 +133,11 @@ public sealed class RecordedFactSinkTests
         Assert.Empty(publisher.Batches);
     }
 
-    /// <summary>One output per defect the event's own validation would reject at publish.</summary>
+    /// <summary>
+    /// One output per defect the fact's output check rejects. Rows 1–6 would otherwise fail the event at publish
+    /// (row 3 with a <see cref="NullReferenceException"/>); rows 7–8 break the envelope's payload/payload_ref/facts
+    /// exclusivity, which the event does not carry, so before this check they published.
+    /// </summary>
     public static TheoryData<TypedPayload> BrokenOutputs()
     {
         var byRef = EventSamples.ByRefOutput();
