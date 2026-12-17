@@ -4617,7 +4617,9 @@ reversed by Mark on 2026-11-07.
   embedding, the conversation drop and the publish; that keeps the gate among the preconditions and before any
   write, as "beside the distinct-approver and revision checks" intends. `LoadApprovableAsync` holds the guards that
   need no reads beyond loading, and folding a run listing and hash into it would break the method-length bar; a
-  wrong approver or stale revision is still reported before missing evidence, as the consumer does.
+  wrong approver or stale revision is still reported before missing evidence. The consumer also reports a wrong
+  approver first. It catches a stale revision only through S13.280's best-effort auto-withdrawal, so a stale proposal
+  whose withdrawal failed gets 409 `test_run_evidence_missing` first.
 - The hashed form above (stored draft, before embedding and the version stamp, against the consumer entry's "the
   same form publish hashes") is not settled by these rulings and stays pending Mark.
 

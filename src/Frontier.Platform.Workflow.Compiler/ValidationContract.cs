@@ -27,7 +27,7 @@ public enum ValidationOutcome
 
 /// <summary>
 /// Tier of validation: Pure (no I/O, runs in-circuit per edit), Resourced (reads registries/stores, on-demand),
-/// or Runtime (executes — sandbox test-run, advisory only).
+/// or Runtime (executes — sandbox test-run; a passing run now gates approval, ADR-PA58).
 ///
 /// <para><b><see cref="Runtime"/> has no executor.</b> <see cref="DefinitionValidator"/> runs Pure
 /// and Resourced; nothing runs Runtime. The tier is the declared seam for advisory rules that
