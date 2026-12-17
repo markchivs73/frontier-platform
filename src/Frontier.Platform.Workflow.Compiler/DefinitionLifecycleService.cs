@@ -367,7 +367,7 @@ public sealed class DefinitionLifecycleService : IDefinitionLifecycleService
 
     /// <summary>
     /// Refuses the approval unless a passing sandbox run of the proposed definition completed inside the
-    /// retention window (consumer S13.316, ADR-PA57): the run's definition hash must match the stored draft's
+    /// retention window (consumer S13.316, ADR-PA58): the run's definition hash must match the stored draft's
     /// (hashed before contract embedding and the version stamp, as the run hashed it), or, for a run started
     /// before the hash was stamped, its draft revision.
     /// </summary>

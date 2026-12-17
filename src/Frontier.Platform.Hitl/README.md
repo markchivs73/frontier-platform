@@ -26,8 +26,9 @@ services.AddFrontierHitl(configuration);
 
 Only the composition root should call this. It binds and validates the `Cosmos` configuration
 section (`Cosmos:Endpoint`, `Cosmos:Key`, `Cosmos:Database`), registers a `CosmosClient` wired to
-the shared `CanonicalProfile`, the approval store and query service, the rollback planner, and the
-`CosmosTopologyCheck` boot invariant.
+the shared `CanonicalProfile`, the approval store, query service and change feed, the rollback planner, and the
+`CosmosTopologyCheck` boot invariant. A 403 on a container read fails it with `CosmosReadRefusal`'s message (role, substatus, activity id), never the SDK's text. It also registers a default `IEscalationRouteResolver` that answers no
+route, only when none is registered: a solution that routes escalations registers its own (ADR-PA57).
 
 ## What it contains
 
@@ -43,14 +44,19 @@ the shared `CanonicalProfile`, the approval store and query service, the rollbac
   the request was terminated. A withdrawn request carries `withdrawn_by` and `withdrawal_reason`
   and, like `decided` and `expired`, can no longer take a decision. The consumer that terminates
   the run writes it through `IApprovalStore.WithdrawAsync`.
+- `escalated_to_roles`, `escalated_at_utc` and `escalation_trigger` (`EscalationTrigger`: `timeout` |
+  `approver`) on `ApprovalRequest` record where, when and why a request last escalated (ADR-PA57). An escalation
+  with no route configured omits the roles and still records the time and trigger.
 - `RollbackPlan` — the invalid set (regenerate) and the restore set (keep the approved snapshot).
 
 **The services**
 
 | Interface | What it does |
 |---|---|
-| `IApprovalStore` | Convergent upsert of an approval request; the ETag-guarded `pending → decided` transition (`DecideAsync`, doc 06 §9 — exactly one decision wins, the loser is told who won); the ETag-guarded `WithdrawAsync` and `EscalateAsync` (S13.149 — refused, with the stored record, once the request is decided, expired or withdrawn); and the recovery sweep's read of every decided request across engagements |
+| `IApprovalStore` | Convergent upsert of an approval request; the ETag-guarded `pending → decided` transition (`DecideAsync`, doc 06 §9 — exactly one decision wins, the loser is told who won); the ETag-guarded `WithdrawAsync` and `EscalateAsync` (S13.149 — refused, with the stored record, once the request is decided, expired or withdrawn; `EscalateAsync` stamps the route it is given, ADR-PA57); and the recovery sweep's read of every decided request across engagements |
 | `IApprovalQueryService` | Point-read by id, list by engagement, list pending across engagements, list escalated, and list what one approver decided since a given time (`GetDecidedByAsync`, bounded by decider and window) |
+| `IApprovalChangeFeed` | Every `approvals` write from now, with no leases, so each process can announce escalations to its own connections (ADR-PA57) |
+| `IEscalationRouteResolver` | *Consumer-owned port:* the roles an escalated request is routed to, from the solution's configuration; the default answers none (ADR-PA57) |
 | `IRollbackPlanner` | Splits a rejected gate's downstream set into what is regenerated and what is restored |
 
 **The pure helpers**

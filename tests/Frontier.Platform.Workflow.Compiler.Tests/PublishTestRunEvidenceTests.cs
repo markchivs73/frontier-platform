@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Frontier.Platform.Workflow.Compiler.Tests;
 
-/// <summary>S13.316 (ADR-PA57): the rule that picks the sandbox run standing as a revision's publish evidence.</summary>
+/// <summary>S13.316 (ADR-PA58): the rule that picks the sandbox run standing as a revision's publish evidence.</summary>
 public sealed class PublishTestRunEvidenceTests
 {
     private const string Revision = "rev-1";

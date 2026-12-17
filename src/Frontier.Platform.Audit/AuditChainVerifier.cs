@@ -19,7 +19,8 @@ internal static class AuditChainVerifier
 {
     /// <summary>
     /// Builds the <see cref="VerificationResult"/> for <paramref name="executionId"/>'s record
-    /// within <paramref name="chain"/> (doc 05 §2 <c>IAuditSigner.VerifyAsync</c>).
+    /// within <paramref name="chain"/> (doc 05 §2 <c>IAuditSigner.VerifyAsync</c>). Throws
+    /// <see cref="AuditRecordNotFoundException"/> when the chain holds no record for it (S13.334 item 5).
     /// </summary>
     internal static VerificationResult Verify(
         IReadOnlyList<SignedAuditRecord> chain,
@@ -29,7 +30,7 @@ internal static class AuditChainVerifier
         AuditChainHead? head = null)
     {
         var target = chain.FirstOrDefault(record => record.ExecutionId == executionId)
-            ?? throw new InvalidOperationException($"No audit record found for '{executionId}' (doc 05 §6 expects one '{{executionId}}:audit' document per execution).");
+            ?? throw AuditRecordNotFoundException.For(executionId, engagementId);
 
         var walk = WalkFromGenesis(chain, engagementId, keys);
         var unreachable = FindUnreachable(chain, walk.Visited);

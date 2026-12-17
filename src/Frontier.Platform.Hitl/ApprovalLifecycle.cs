@@ -18,7 +18,11 @@ internal sealed class ApprovalLifecycle(IApprovalDocuments documents)
     }
 
     /// <summary>Escalates the request when its gate's timer fires or its approver escalates (see <see cref="IApprovalStore.EscalateAsync"/>).</summary>
-    internal Task<ApprovalTransitionResult> EscalateAsync(string engagementId, string approvalId, CancellationToken cancellationToken) =>
-        new ApprovalTransitioner(documents).TransitionAsync(
-            engagementId, approvalId, ApprovalStatusTransitions.CanEscalate, ApprovalStatusTransitions.Escalate, cancellationToken);
+    internal Task<ApprovalTransitionResult> EscalateAsync(string engagementId, string approvalId, ApprovalEscalation escalation, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(escalation);
+
+        return new ApprovalTransitioner(documents).TransitionAsync(
+            engagementId, approvalId, ApprovalStatusTransitions.CanEscalate, escalation.ApplyTo, cancellationToken);
+    }
 }

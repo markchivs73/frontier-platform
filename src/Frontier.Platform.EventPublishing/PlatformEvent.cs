@@ -30,15 +30,19 @@ public sealed record PlatformEvent : IVersionedContract
     [JsonPropertyName("event_type")]
     public required string EventType { get; init; }
 
-    /// <summary>Which of the two ADR-E17 event classes this is.</summary>
+    /// <summary>Which ADR-E17 event class this is.</summary>
     [JsonPropertyOrder(3)]
     [JsonPropertyName("event_class")]
     public required PlatformEventClass EventClass { get; init; }
 
-    /// <summary>The engagement the fact belongs to — the change feed's partition, so events per engagement arrive in order.</summary>
+    /// <summary>
+    /// The engagement the fact belongs to — the change feed's partition, so events per engagement
+    /// arrive in order. Absent on a <see cref="PlatformEventClass.RegistryLifecycle"/> event: a
+    /// registry record belongs to the deployment, not to an engagement.
+    /// </summary>
     [JsonPropertyOrder(4)]
     [JsonPropertyName("engagement_id")]
-    public required string EngagementId { get; init; }
+    public string? EngagementId { get; init; }
 
     /// <summary>When the fact was recorded (UTC) — never the publish time, so a replayed projection is identical.</summary>
     [JsonPropertyOrder(5)]

@@ -113,7 +113,7 @@ public sealed record TestRunHandle
     public required DateTime StartedAtUtc { get; init; }
 }
 
-/// <summary>Result of a completed test-run (doc 13 §5; a passing run is the evidence approval requires, ADR-PA57).</summary>
+/// <summary>Result of a completed test-run (doc 13 §5; a passing run is the evidence approval requires, ADR-PA58).</summary>
 public sealed record TestRunResult
 {
     /// <summary>Unique test-run ID (SANDBOX-{runId}::{workflowId}).</summary>

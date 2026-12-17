@@ -77,6 +77,40 @@ public sealed class OrchestrationServiceCollectionExtensionsTests
         Assert.DoesNotContain(typeof(IHostBuildStamp), registered);   // S13.182: a platform default stamped the platform's build, not the worker's
     }
 
+    /// <summary>S13.245: <see cref="EscalateApprovalActivity"/> stamps the escalation time, so the engine supplies the system clock when the host has none.</summary>
+    [Fact]
+    public void AddFrontierWorkflowOrchestration_NoTimeProvider_RegistersTheSystemClock()
+    {
+        using var provider = new ServiceCollection().AddFrontierWorkflowOrchestration(Configuration()).BuildServiceProvider();
+
+        Assert.Same(TimeProvider.System, provider.GetRequiredService<TimeProvider>());
+    }
+
+    [Fact]
+    public void AddFrontierWorkflowOrchestration_HostsTimeProvider_IsKept()
+    {
+        var hosts = new HostClock();
+        using var provider = new ServiceCollection()
+            .AddSingleton<TimeProvider>(hosts)
+            .AddFrontierWorkflowOrchestration(Configuration())
+            .BuildServiceProvider();
+
+        Assert.Same(hosts, provider.GetRequiredService<TimeProvider>());
+    }
+
+    /// <summary>S13.245: the escalation activity resolves from the store, the route port and the clock.</summary>
+    [Fact]
+    public void AddFrontierWorkflowOrchestration_WithTheHitlPorts_ResolvesTheEscalationActivity()
+    {
+        using var provider = new ServiceCollection()
+            .AddSingleton<Frontier.Platform.Hitl.IApprovalStore>(new FakeApprovalStore())
+            .AddSingleton<Frontier.Platform.Hitl.IEscalationRouteResolver>(new NoRoute())
+            .AddFrontierWorkflowOrchestration(Configuration())
+            .BuildServiceProvider();
+
+        Assert.NotNull(provider.GetRequiredService<EscalateApprovalActivity>());
+    }
+
     [Fact]
     public void AddFrontierWorkflowOrchestration_BindsOrchestrationOptions()
     {
@@ -85,5 +119,15 @@ public sealed class OrchestrationServiceCollectionExtensionsTests
             .BuildServiceProvider();
 
         Assert.NotNull(provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<OrchestrationOptions>>().Value);
+    }
+
+    /// <summary>A host's own clock, recognisable by identity.</summary>
+    private sealed class HostClock : TimeProvider;
+
+    /// <summary>A route port answering no route.</summary>
+    private sealed class NoRoute : Frontier.Platform.Hitl.IEscalationRouteResolver
+    {
+        public Task<IReadOnlyList<string>> ResolveAsync(Frontier.Platform.Hitl.ApprovalRequest request, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
     }
 }

@@ -16,6 +16,9 @@ public static class EventPublishingServiceCollectionExtensions
     /// Binds <see cref="EventPublishingOptions"/> from <c>EventPublishing</c> and validates it at
     /// start, registers <see cref="IRecordedFactSink"/>, and registers the Event Grid adapter as
     /// <see cref="IPlatformEventPublisher"/> unless the consumer has already registered its own.
+    /// The consumer must also register its <see cref="IRecordedFactDeadLetter"/>: there is no
+    /// default, so a malformed fact can never be skipped without being reported somewhere the
+    /// consumer chose, and resolving <see cref="IRecordedFactSink"/> without one fails.
     /// </summary>
     public static IServiceCollection AddFrontierEventPublishing(this IServiceCollection services, IConfiguration configuration)
     {

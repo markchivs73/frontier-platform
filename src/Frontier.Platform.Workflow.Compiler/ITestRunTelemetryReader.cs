@@ -3,7 +3,7 @@ namespace Frontier.Platform.Workflow.Compiler;
 
 /// <summary>
 /// S9.29g (doc 13 §5 "the test-run result... token/cost actuals... attaches to the
-/// ValidationReport as advisory evidence"; since ADR-PA57 a passing run is the evidence approval requires,
+/// ValidationReport as advisory evidence"; since ADR-PA58 a passing run is the evidence approval requires,
 /// though its cost actuals remain informational): a consumer-owned seam over the real, staged
 /// per-invocation telemetry a sandbox test-run's agent invocations produce — the same
 /// staging data the signed audit record's <c>AgentInvocations</c>/<c>CacheMetrics</c> are

@@ -3,7 +3,7 @@ using Frontier.Platform.Workflow.Compiler.Storage;
 namespace Frontier.Platform.Workflow.Compiler;
 
 /// <summary>
-/// Consumer S13.316 (ADR-PA57; the S13.244 brief's D1, D3 and D4, decided by Mark 2026-12-16): the sandbox
+/// Consumer S13.316 (ADR-PA58; the S13.244 brief's D1, D3 and D4, decided by Mark 2026-12-16): the sandbox
 /// test run that lets <see cref="DefinitionLifecycleService.ApproveAsync"/> publish a revision. A run stands
 /// as evidence when it completed and succeeded in either gate mode (a null, pre-S9.85 status never passes),
 /// it ran the proposed definition, and it completed inside the sandbox retention window.

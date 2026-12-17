@@ -1117,6 +1117,92 @@ fakes `AdminFakes.cs` and `ApiFixtures.cs` construct `VerificationResult`). New 
 `FindBrokenLink`, named above but with no caller outside tests since ADR-PA31, is removed; its tests now read
 `Verify(...).BrokenLinkAt`.
 
+### ADR-PA22 — amended 2026-12-16: the rest of S13.334's no-shape-change hardening (items 5 and 6)
+
+Consumer task S13.334, overnight run 6. *Decided (Mark, 2026-12-16):* build S13.334 items 1(a), 2 (inside today's
+fields), 3, 5 and 6 as the task's 2026-11-20 proposal describes; they change no contract shape and ship in one platform
+minor. Items that change a shape or need the consumer (AUD-4, whose consumer half is S13.335) are not built here.
+*Proposed (run 6) — pending Mark:* this is recorded as an amendment to ADR-PA22, the verifier's decision, which the
+2026-11-25 amendment above already extended for items 1(a) and 2, rather than as a new ADR. A new number would be taken
+by an unreleased branch while other run-6 platform branches may be numbering ADRs at the same time, so an amendment
+avoids two branches claiming the same number. *Alternative:* a new ADR-PA57 that cites ADR-PA22.
+
+**Already delivered before this decision.** Item 1(a), recomputing every walked record's hash without a key, and item 2,
+the head-on-the-walk check, shipped in v0.60.0 with the 2026-11-25 amendment above (#215). Item 3, the parsed
+loopback-host rule, shipped in v0.60.0 with ADR-PA33's 2026-11-25 amendment (#216). Item 2 shipped as the distinct
+additive `head_mismatch` finding (B2, accepted with the 2026-11-24 triage block), not "inside today's fields". That was
+an earlier decision taken further, not a conflict, so nothing is rebuilt. Their tests are unchanged and still pass:
+`AuditChainVerifierTests` (forged and edited chains), the head-mismatch and truncated-tail cases, and `LocalEndpointTests`
+(look-alike hosts, userinfo, `[::1]`).
+
+**Item 5: not found is typed.** `AuditChainVerifier.Verify`, and so `IAuditSigner.VerifyAsync`, throws
+`AuditRecordNotFoundException` when the engagement's chain holds no record for the execution. It carries `ExecutionId`
+and `EngagementId`. Before, it threw a bare `InvalidOperationException`, which the consumer maps to 404, so any other
+invalid-operation failure under verify also read as "not found". *Proposed (run 6) — pending Mark:* the new type
+**derives from `InvalidOperationException`**, as `PublishRevalidationException` does, so the consumer's existing catch
+keeps working unchanged and the consumer can narrow it to the new type after the release. That makes it additive, not a
+break. *Alternative:* a `null` result from `VerifyAsync`, which changes the public interface's return type and is a
+source break for every caller.
+
+**Item 6: the headless anchor reads hash links, not records.** `AuditSigner.ReadAnchorAsync` handles an engagement with no
+head: its chain is empty, or it predates ADR-PA31. It needs only the tail's `record_hash` and the record count, so it now
+reads the projection `execution_id, record_hash, schema_version` in `closed_at_utc` order. This is
+the same order as before, so the anchor is unchanged, and it no longer loads every record body in the partition. The
+projected `schema_version` goes through the same `AuditRecordSchemaGuard`, so a foreign-schema record still refuses the
+append loudly, as it did. It never becomes a silent predecessor. *Proposed (run 6) — pending Mark:* the read is a member
+of the internal `IAuditChainHeadStore` port, not the public `IAuditRecordStore`. Consumers implement the public
+interface (the recovery sweeper's test fake among them), so a new member there would be a source break. *Alternative:* a
+public `IAuditRecordStore` member with a default implementation. *Proposed (run 6) — pending Mark:* the projection is
+narrowed from the proposal's list (`execution_id`, `previous_record_hash`, `record_hash`, `signature`, `signing_key_id`,
+`schema_version`) to the three fields the anchor and the schema guard read. The rest of that list served a projected
+verify, which is not built (below), so selecting it would pay for fields nothing reads. *Alternative:* project the full
+list now, ready for a projected or paged verify.
+
+**Item 6 is only partly buildable as worded (a discrepancy for review).** The proposal says verify should walk the same
+hash-field projection. Item 1(a), shipped in #215, recomputes every walked record's `record_hash` from its full canonical
+content. That is the only check that catches an edited body under a bogus key id, and it cannot run on a projection
+without the body. So verify still reads whole records, and the cap for verify stays open. The chain route returns
+record bodies by its contract, so capping it is the consumer's doc 20 paging change, as the proposal says. *Proposed
+resolution:* keep verify on whole records and bound it later by paging the walk (one page of bodies at a time, carrying
+the cursor hash). That changes no shape. It is left to Mark because it reorders verify's reads.
+
+**Review of the two discrepancies.** *Agreed with Fable (run 6), pending Mark's sight:* the shipped `head_mismatch`
+finding stands, and nothing is rebuilt or reverted for items 1(a), 2 or 3. Their existing tests are the evidence, and run
+6 delivers only items 5 and 6. The "Already delivered before this decision" paragraph above is the record. *Why:* the
+consumer plan posed B2 as an open question, and the 2026-11-25 amendment above records it as accepted with the
+2026-11-24 triage block. The 2026-12-16 wording repeats the 2026-11-20 proposal's phrase, which B2 had already
+superseded. The shipped behaviour is a superset: `chain_valid` is false on a head mismatch, and the finding is added on
+top. Reverting would reverse a recorded decision, break a shipped wire shape and its golden, and weaken a K6 check (the
+audit trail as evidence).
+
+*Agreed with Fable (run 6), pending Mark's sight:* as an interim, verify keeps reading whole records. The headless anchor's
+hash-link projection (`AuditSigner.ReadAnchorAsync` through the internal `IAuditChainHeadStore.GetChainLinksAsync`, with
+the schema guard applied to the projected `schema_version`) ships as built. The paged verify walk is **not** built in run
+6. It is to be filed in the consumer plan under S13.334 as a follow-up: "verify's read is still uncapped; proposed: page the
+walk carrying the cursor hash", for Mark to confirm. The chain route's cap stays the consumer's doc 20 paging change.
+*Why:* item 6's projection has no body. `AuditChainVerifier.HashMatches` recomputes each walked record's hash from its
+full content, and that is the item 1(a) check that catches an edited body under a bogus key id. A projected verify would
+drop a check the same decision asks for. Item 6 is a low-severity availability and cost item, so the security item wins.
+The interim changes no architecture or wire contract. The paged walk reorders verify's reads, so it is a new design and
+waits for Mark.
+
+**Surface.** New public `AuditRecordNotFoundException` (PublicAPI.Unshipped). No wire, stored-byte or golden change.
+Behaviour is unchanged except in two observable ways. The not-found exception's runtime type is the new type, which is
+still an `InvalidOperationException`. Its message also now names the engagement ("... in engagement '{engagementId}'
+..."). Nothing in either repo matches on that message; the consumer maps the exception by type. Tests:
+`AuditChainVerifierTests.Verify_NoRecordForExecutionId_ThrowsTheTypedNotFoundNamingTheExecutionAndEngagement`,
+`AuditSignerTests.VerifyAsync_NoRecordForExecution_ThrowsTheTypedNotFound`,
+`AuditSignerTests.VerifyAsync_RecordIsInAnotherEngagementsChain_ThrowsTheTypedNotFound`,
+`AuditRecordNotFoundExceptionTests`, `AuditSignerTests.SignAsync_ChainPredatingTheGuard_ReadsTheAnchorFromHashLinksNotWholeRecords`,
+`AuditSignerTests.ReadAnchorAsync_EmptyEngagement_ChainsFromGenesis`,
+`AuditSignerTests.SignAsync_HeadlessChainHoldsAForeignSchemaRecord_RefusesTheAppendAndStoresNothing` (through the fake,
+which applies the guard as the adapter does), `AuditChainLinkTests` (wire names and the Cosmos
+projection), `AuditRecordSchemaGuardTests.EnsureReadable_LinkOfAPreRenameRecord_ThrowsNamingTheRecordAndItsVersion`, and
+the emulator tests `CosmosAuditRecordStoreIntegrationTests.GetChainLinksAsync_ProjectsTheHashLinksInClosedOrderAndSkipsTheHead`
+and `CosmosAuditRecordStoreIntegrationTests.GetChainLinksAsync_AStoredRecordOfAForeignSchema_IsRefusedAndTheHeadlessAppendWithIt`
+(the adapter's guard wiring; run by the integration job, not run locally in run 6). That `AuditChainLink` is never
+stored or signed rests on its being internal and on no store method taking it as a parameter; no test enforces it.
+
 ## ADR-PA23 — a draft says when it predates the schema it is read with
 
 `MigratingWorkflowDefinitionConverter.Read` adapted only stored versions with a registered adapter.
@@ -4208,8 +4294,11 @@ deploy its verifying processes no later than its writing ones (or all at once).
 
 Consumer task S13.8a, built 2026-12-15 (overnight run 5; Mark asked for E17 that night). The design is frozen in
 the consumer's DESIGN-DECISIONS.md as **ADR-E17** with **TD-15** (Event Grid behind a consumer-owned port), and this
-entry records only how the build carries it out. Items marked *Proposed (run 5) — pending Mark* are choices ADR-E17
-left to the build or did not specify; they are built, but **not frozen**.
+entry records only how the build carries it out. The items built in run 5 as *Proposed (run 5) — pending Mark* were
+choices ADR-E17 left to the build or did not specify. **Decided (Mark, 2026-12-16): ADR-PA56's levers and choices are
+accepted as built, with two changes** (B3: a malformed fact is skipped and dead-lettered, not thrown; B4: registry
+lifecycle events are built), recorded below in *The 2026-12-16 follow-up*. Items marked *Proposed (run 6) — pending
+Mark* are choices that follow-up had to make; they are built, but **not frozen**.
 
 **Decided (ADR-E17, frozen 2026-08-14).**
 1. *Kernel promotion (decision 5).* `TypedPayload` and `PayloadRef` are compiled into `Frontier.Platform.Abstractions`.
@@ -4239,7 +4328,7 @@ left to the build or did not specify; they are built, but **not frozen**.
    The adapter's decisions are unit-tested over an internal `IEventGridSender` fake. The SDK call is the only excluded
    glue, and no test calls Azure.
 
-**Proposed (run 5) — pending Mark.**
+**Built as proposed in run 5; Decided (Mark, 2026-12-16): accepted as built, except item 7 (changed by B3 below).**
 1. *Gate-notify refactor (lever left by ADR-E17).* **Not refactored.** `RequestApprovalActivity` and
    `EscalateApprovalActivity` stay as they are. Approval outcomes can reach external subscribers as derived events from
    the recorded gate facts, like any other fact, once the consumer's reader emits a gate decision as a `node_fact` on
@@ -4271,9 +4360,9 @@ left to the build or did not specify; they are built, but **not frozen**.
    only the `facts` beside a ref and never an inline `payload`, which leaves inline outputs unmappable. Fields are written in ordinal order, so the bytes never
    depend on configuration order. *Alternative:* fail the fact when a mapped path is missing, which would stall the
    feed on one bad output.
-7. *Defaults and malformed input.* Status events are **off** unless `PublishWorkflowStatusEvents` is set. A malformed
-   `RecordedFact` throws `ContractViolationException`, a permanent failure, and the feed stalls until the consumer's
-   mapping is fixed. *Alternative:* skip it and log it, which loses the fact silently.
+7. *Defaults and malformed input.* Status events are **off** unless `PublishWorkflowStatusEvents` is set. As built in
+   run 5, a malformed `RecordedFact` threw `ContractViolationException`, a permanent failure, and the feed stalled until
+   the consumer's mapping was fixed. **Superseded 2026-12-16 by B3** (below): the default is accepted, the stall is not.
 8. *Event identity.* `event_id` is lowercase hex SHA-256 over `{fact_id}\n{event_type}`, so redelivery repeats the id,
    which consumer idempotency needs. A fact mapped to two event names yields two ids.
 
@@ -4281,15 +4370,15 @@ left to the build or did not specify; they are built, but **not frozen**.
 - *Adapter-only settings when the publisher is replaced.* The validator requires `EventGridTopicEndpoint` and
   `EventSource` even when the consumer registers its own `IPlatformEventPublisher`, though only the Event Grid adapter
   reads them (the smoke consumer supplies a placeholder endpoint for this reason). The validator cannot see which
-  publisher is registered. *Proposed (run 5) — pending Mark:* keep it, since a deployment that swaps the publisher is
-  rare and a placeholder is harmless. *Alternative:* move both checks into the adapter's construction, which fails at
+  publisher is registered. *Built as proposed in run 5, accepted 2026-12-16:* keep it, since a deployment that swaps
+  the publisher is rare and a placeholder is harmless. *Alternative:* move both checks into the adapter's construction, which fails at
   first resolution rather than at start.
 - *The SDK call and the credential choice.* `EventGridSender` (the `EventGridPublisherClient` construction with
   `DefaultAzureCredential`, and `SendEventsAsync`) is the one `[ExcludeFromCodeCoverage]` adapter. No unit test can
   observe it without a real topic, so the claim rests on reading that one file and on a deployed run.
 - *Registry lifecycle events* (connector or agent `registered`/`active`/`retired`, decision 4). These facts have no
   execution, and ADR-E17 does not say what their provenance back-references are (registry id, version, content hash?).
-  That is structural, so the build stopped there rather than invent a shape.
+  That is structural, so the build stopped there rather than invent a shape. **Built 2026-12-16 (B4, below).**
 - *Staleness checking of the mapping against published definitions* (the E17 record's "staleness-checked against
   definitions"). It needs a definitions source port, and that port is not designed.
 - *Request-size chunking in the Event Grid adapter.* Event Grid caps a publish request at 1 MB, and the adapter sends
@@ -4300,7 +4389,185 @@ left to the build or did not specify; they are built, but **not frozen**.
 Release: **minor, additive**. A new package (the fourteenth); two types move assembly with forwards, unchanged names and
 unchanged bytes; no member is removed. CI's package count and the smoke consumer now expect fourteen.
 
-## ADR-PA57 — approval refuses a revision with no passing sandbox run, bound by definition hash
+### The 2026-12-16 follow-up (consumer S13.8a, overnight run 6; still unreleased, so every change below is to Unshipped surface)
+
+**B3 — Decided (Mark, 2026-12-16): a malformed `RecordedFact` no longer throws and stalls the feed.** It is skipped
+and reported through a dead-letter seam, and logged; transient publisher faults still throw, so the consumer does not
+checkpoint. Built as: `RecordedFactSink` validates each fact once (`FactTriage`, which projects the well-formed ones
+through `PlatformEventProjector.ProjectWellFormed`, the projection without a second validation), logs
+each malformed one at Warning with its fact id, kind and violations (no content: the violations name fields, never
+values), and hands it with its violations to the new consumer-owned port `IRecordedFactDeadLetter`. The rest of the
+batch is published as one batch. Tests: `RecordedFactSinkTests.AcceptAsync_MalformedFactInTheBatch_IsSkippedAndTheRestPublish`,
+`…_MalformedFact_IsDeadLetteredWithItsViolations`, `…_MalformedFact_IsLoggedAsAWarningNamingTheFactAndItsViolations`,
+`…_PublisherFails_Throws_SoTheFeedIsNotCheckpointed`.
+*Proposed (run 6) — pending Mark:*
+- *The seam is a port, and it has no default.* `IRecordedFactDeadLetter.DeadLetterAsync(fact, violations, ct)`, one
+  call per skipped fact. `AddFrontierEventPublishing` registers no implementation, so a host that does not supply one
+  cannot resolve `IRecordedFactSink` (`EventPublishingRegistrationTests.AddFrontierEventPublishing_NoDeadLetterRegistered_TheSinkDoesNotResolve`),
+  and a skipped fact is never reported only to a log. *Alternatives:* a default that only logs (quieter, but a skipped
+  fact then exists only in logs unless the consumer remembers to replace it), or a callback on the options.
+- *A dead-letter fault is treated like a publisher fault.* The port is called before the publish; if it throws, the
+  sink throws, nothing is published, and the batch is offered again
+  (`RecordedFactSinkTests.AcceptAsync_DeadLetterFails_Throws_SoTheFactIsOfferedAgainAndNothingIsPublished`). Redelivery
+  repeats the dead-letter call, so the port, like subscribers, is at-least-once and keys on `fact_id`.
+  *Alternative:* publish first, so a dead-letter outage does not hold back good events (at the cost of republishing
+  them on redelivery).
+- *Execution facts' back-references are now checked on the fact.* `RecordedFact`'s execution fields became optional
+  (a registry fact has none), so `RecordedFactRules` now requires engagement, execution, workflow, definition version
+  (at least 1) and hash for the two execution kinds, which `PlatformEvent.Validate` used to catch only at publish.
+
+**B4 — Decided (Mark, 2026-12-16): registry lifecycle events are built** (ADR-E17 decision 4: connector or agent
+`registered`/`active`/`retired`), with provenance = the registry record id and version, the transition, the acting
+human (the ADR-E8 actor string) and the time, and no execution references. Built as: `RecordedFactKind.RegistryLifecycle`
+(`registry_lifecycle`), carrying `RecordId`, `RecordVersion`, `Transition` (the new `RegistryTransition` smart enum:
+`registered`, `active`, `retired`, the consumer's `ResourceState` names) and `ActedBy`; a fact of that kind that names
+any engagement, execution, workflow, definition, node, status or output is malformed (and so dead-lettered). It
+projects to `frontier.registry.{transition}` with those four fields on `PlatformEventProvenance` (`record_id`,
+`record_version`, `transition`, `acted_by`, additive and omit-null) beside `fact_id`, and the recorded time as the
+event's `occurred_at_utc`. Pinned by the new golden `platform_event_registry.json`; the status and business goldens are
+byte-identical. Tests: `PlatformEventProjectorTests.Project_RegistryFact_PassesTheTransitionThroughAsARegistryEvent`,
+`…_RegistryEvent_CarriesTheRecordTransitionAndActorAndNoExecutionReference`,
+`RecordedFactTests.Validate_RegistryFactCarryingAnyExecutionReference_Throws`,
+`PlatformEventValidateTests.Validate_RegistryEventWithExecutionProvenance_Throws`,
+`PlatformEventContractTests.RegistryEvent_SerializesStablyAndRoundTrips`.
+*Proposed (run 6) — pending Mark, except the two items marked Agreed:*
+- *A third event class, `registry_lifecycle`.* **Agreed (run 6 decision review, under Mark's 2026-12-16
+  delegation).** ADR-E17 decision 3 freezes "two event classes"; decision 4 adds registry events to the vocabulary
+  without saying which class they join. Calling them `workflow_status` would be false, so they are a third
+  pass-through class (`PlatformEventClass.RegistryLifecycle`). *Agreed with Fable (run 6), pending Mark's sight:* keep
+  the third pass-through class as built; the consumer half adds a one-line amendment note to ADR-E17 saying decision
+  4's registry lifecycle vocabulary is carried as a third pass-through class beside decision 3's two; because decision
+  3's "two" describes the two mapping disciplines for execution facts, neither of which fits a registry event
+  (`workflow_status` needs an execution and a status, `business` a mapping entry), and decision 4 puts registry events
+  in the vocabulary alongside execution lifecycle, so a class for them is implied rather than a reversal. The class is
+  additive, off by default, pinned by its own golden, and still Unshipped; the status and business goldens are
+  byte-identical. *Rejected alternative:* fold them into a renamed lifecycle class (a wire change to the status events).
+- *No engagement on a registry event.* **Agreed (run 6 decision review, under Mark's 2026-12-16 delegation).** A
+  registry record belongs to the deployment, so `engagement_id` is absent on this class (and a registry event naming
+  one is a violation) and required on the others; `PlatformEvent.EngagementId` and the four execution fields of
+  `PlatformEventProvenance` became optional to allow it (validated per class). The per-engagement ordering statement
+  applies to execution facts only; registry facts come from the consumer's registry record feed and carry no
+  engagement ordering guarantee from this library - subscribers key on `event_id` and order by
+  `record_id`/`record_version`/`occurred_at_utc`. *Agreed with Fable (run 6), pending Mark's sight:* keep the rule
+  strict in both directions as built, with no sentinel engagement; because the consumer's registry record has no
+  engagement field and its container is partitioned on `/resource_name` (a config store exempt from `/engagementId`),
+  so the only way to keep the field required would be an invented sentinel, which ADR-E17 decision 4's
+  every-field-traces-to-the-record discipline rules out; B4's provenance lists no engagement. The two execution classes
+  are exactly as strict as before. *Rejected alternative:* a sentinel engagement.
+- *The time is the event's `occurred_at_utc`*, not a second provenance field, so it is not stated twice.
+- *The event type omits the record kind* (`frontier.registry.active`, not `frontier.registry.agent.active`), because
+  the decided provenance does not include it. *Alternative:* carry the kind, so a subscriber can filter connectors from
+  agents by type.
+- *`acted_by` is a non-empty string*; a `system:*` actor is not refused, because ADR-E8 counts a recorded system
+  origin as attribution (`PlatformEventProjectorTests.Project_RegistryFactActedOnBySystem_IsAcceptedAndCarriesTheSystemActor`). *Alternative:* refuse `system:` here, if "acting human" is meant literally.
+- *`record_version` is a string* (the consumer's registry versions are strings such as `1.0`).
+- *No transition ordering is checked here.* `registered → active → retired` is the consumer registry's lifecycle; this
+  library is a stateless projection of one fact at a time and holds no prior state to compare against, so it passes
+  through whatever transition the record carries. The order rests on the consumer's registry state machine.
+- *Off by default*, behind a new `PublishRegistryLifecycleEvents` switch, like the status class.
+- *CloudEvents subject* `registry/{record id}/versions/{version}`
+  (`EventGridPublisherTests.Subject_RegistryEvent_NamesTheRecordVersionNotAnExecution`).
+
+Still not built: mapping staleness checking and Event Grid request chunking, as above. The smoke consumer now
+registers its own `IRecordedFactDeadLetter` and proves a malformed fact is dead-lettered, not thrown.
+
+## ADR-PA57 — an escalation records where it was routed, and the approvals container has a change feed
+
+Consumer task S13.245 (the approvals inbox), platform half. Decided in the consumer's S13 triage of 2026-11-24
+(accepted block: "Brief's recommendations"), the consumer's DESIGN-DECISIONS § S13.245, from its brief
+`docs/state/proposals/S13.245-approvals-inbox.md`: **D2 = A, D3 = A, D4 = A, D6 = A**. **D5 = A** (Mark,
+2026-12-11): expiry is computed at read time in the consumer only, so there is **no** `ExpireAsync` here and
+`expired` stays unwritten.
+
+**Why.** An escalation changed only a status label. It routed to nobody, recorded no target or time, and wrote
+nothing the API could see, because only the worker writes the `approvals` document and an escalation writes no
+snapshot.
+
+**Decision.**
+1. *D3: the route is stamped on the request.* `ApprovalRequest` gains `escalated_to_roles` (order 14),
+   `escalated_at_utc` (15) and `escalation_trigger` (16, `EscalationTrigger`: `timeout` | `approver`), all optional.
+   `EscalateApprovalActivity` asks the new consumer-owned port `IEscalationRouteResolver` for the roles, takes the time
+   from `TimeProvider`, and passes both as an `ApprovalEscalation` to `IApprovalStore.EscalateAsync`. The trigger is
+   read from the stored request inside the guarded write: one holding the approver's own `escalate` decision is
+   `approver`, any other is `timeout`. A request already `escalated` is left unchanged, so a retried activity
+   converges on the first stamp. An approver escalating a request the timer already escalated re-stamps it with
+   theirs, so the fields describe the latest escalation. Principals are still resolved at decision time; the stamp
+   is roles. The orchestrator body is untouched, so no history changes and no generation moves.
+2. *D2: the shape is a list of roles, and configuration is the consumer's.* The port answers a list, stored as
+   `escalated_to_roles`, so per-role overrides (the brief's option B) can be added later without a migration. Escalation
+   routing is deployment configuration (consumer doc 14 §5, doc 15 §9), so the platform asks and does not decide:
+   `AddFrontierHitl` registers a default, `NoEscalationRoute`, that answers no route, only when no resolver is
+   registered (`TryAdd`), and the consumer registers its own over its `notifications.escalation.afterTimeout`.
+3. *D6: no route still escalates.* With no roles, `escalated_to_roles` is omitted (not `[]`), and the status, time
+   and trigger are still written. A timed-out gate is SLA-breached whether or not a route exists (consumer doc 06 §7),
+   and an approver's `escalate` that reached the activity must still re-open the request, or it would stay `decided`
+   with nobody able to answer it. Hiding Escalate and the 409 `no_escalation_route` are the consumer's, through the
+   same port.
+4. *D4: a pull-model change feed.* `IApprovalChangeFeed.ReadChangesAsync` yields every `approvals` write from now, in
+   its current version, with no leases (`ChangeFeedStartFrom.Now`, latest-version mode, which includes replaces), the
+   shape of the consumer's snapshot feed (its S13.126). It is a notification, not a log, and it carries every write; a
+   reader that announces escalations keys them on the request id and `escalated_at_utc`. `AddFrontierHitl` registers it.
+5. *The clock.* `AddFrontierWorkflowOrchestration` registers `TimeProvider.System` only when the host has none
+   (`TryAdd`, as `AddFrontierResilience` does).
+
+**Surface.** `hitl!` and `orchestration!` under the 0.x rule (a minor release), as ADR-PA49 and #212 were:
+`IApprovalStore.EscalateAsync` takes an `ApprovalEscalation` (changed in place, `*REMOVED*` marker), so every
+implementation changes (the consumer's four doubles), and `EscalateApprovalActivity`'s constructor takes the port and
+a `TimeProvider` (the container builds it; nothing in the consumer constructs it). Additive: `ApprovalEscalation`,
+`EscalationTrigger`, `IEscalationRouteResolver`, `IApprovalChangeFeed` and the three optional members. The
+`EscalateApprovalActivity` input and output and the `RequestApprovalActivity` output shapes each grow by the three
+optional members (snapshot regenerated, additive). New golden `approval_request_escalated.json`; the pre-change
+golden `approval_request_pending.json` is byte-identical.
+
+**Replay.** Activity internals and an optional output member only (ADR-E15 floor). A history recorded before this
+release replays the same calls, and its recorded `ApprovalRequest` outputs read the new members as null.
+
+**What the consumer does.** After bumping: implement `IEscalationRouteResolver` from its configuration and register
+it; implement the new `EscalateAsync` on its doubles; take the union of `approver_roles` and `escalated_to_roles` in
+the decide check, the inbox and the unroutable-gate scan; read `IApprovalChangeFeed` in the API to send
+`ApprovalEscalated`; and the D6 button and 409 (brief §5, steps 4–7).
+
+*Proposed (run 6) — pending Mark:*
+- (a) No route omits `escalated_to_roles` rather than writing `[]`. Alternative: write `[]`, so "routed to nobody"
+  and "escalated before this release" differ on the wire (both are told apart today by `escalated_at_utc`).
+- (b) The platform default `NoEscalationRoute` is registered (D3's "default implementation returns none"), so a
+  consumer that forgets to register its resolver escalates without a route rather than failing to start.
+  Alternative: no default, and a boot check (as `IHostBuildStamp`, ADR-PA44) that fails startup without one; the
+  orchestration extension's "never a default for a deployment fact" rule leans that way.
+- (c) A re-escalation by the approver after the timer overwrites the earlier stamp (latest escalation wins).
+  Alternative: keep the first and add a history list; nothing in the brief asks for the history.
+- (d) A resolver failure fails the activity, which the `storage` profile retries and which then fails the run as a
+  store failure would. Alternative: escalate without a route on a resolver failure and log it.
+
+*Agreed with Fable (run 6), pending Mark's sight:*
+- *Where the configuration lives.* The platform keeps only the port `IEscalationRouteResolver` and the no-route
+  default, and gets no options type; the config shape (`notifications.escalation.afterTimeout`, consumer doc 15 §9) is
+  built in the consumer as `NotificationsOptions`, and D2's list shape is met by the port's `IReadOnlyList<string>`
+  return and `escalated_to_roles`. Why: the consumer's DESIGN-DECISIONS § S13.245 records D3 = A as "through a new
+  platform port", and escalation routing is deployment configuration that must never need a republish (consumer doc
+  14 §5, doc 15 §9); a platform options type would have the platform own a deployment's governance data, against K7
+  (governance as data, owned by the deployment).
+- *The registered default.* `NoEscalationRoute` stays registered by `AddFrontierHitl` with `TryAdd`, not in
+  Orchestration, and the orchestration "registers no port implementation" test is untouched; item (b) above stays
+  open for Mark's next decision round and does not block the merge. The consumer registers its resolver on the shared
+  composition path so both its worker and API heads get it (a composition test in each head), and checks
+  `NotificationsOptions` at startup (role exists, not retired). Why: the default is part of the recorded decision (the
+  brief's D3 = A, "the default implementation returns none"); "no route configured" is a legitimate decided state with
+  its own visible behaviour (D6: Escalate hidden, 409 `no_escalation_route`, the unroutable-gate list), unlike the
+  silently wrong answer ADR-PA44's must-register rule guards against, and a must-register port would reverse a
+  recorded decision for every Hitl consumer.
+- *The surface break.* The in-place change to `IApprovalStore.EscalateAsync` and `EscalateApprovalActivity`'s
+  constructor ships as a 0.x minor under `hitl!`, with the `*REMOVED*` markers as built, and no compatibility overload
+  or default interface method; the release PR's notes name the break. Why: the brief's "additive and optional" rule is
+  the contract floor (ADR-E15), which holds (the three `ApprovalRequest` members are optional, the shapes snapshot is
+  additive, the pre-change golden is byte-identical); the signature change was in the decided build (brief §5 step
+  2), a forwarding default would let a store silently drop the route (the defect this fixes), and `hitl!` #64, #177
+  and #210 set the precedent.
+- *The event carries the role list.* No platform change: the consumer amends its doc 06 (§3, §7, §10, §11) and doc
+  20 so `ApprovalEscalated` carries the same list as `escalated_to_roles`. Why: D2 chose a list so per-role overrides
+  need no migration, and doc 06 §11's single-role signature is an unbuilt older sketch.
+
+## ADR-PA58 — approval refuses a revision with no passing sandbox run, bound by definition hash
 
 Consumer task S13.316, the platform half of consumer S13.244 ("publishing needs evidence"). *Decided (Mark,
 2026-12-16):* S13.244's D1–D7 as its brief recommends (paraphrased from the run-6 brief; the consumer plan
@@ -4342,12 +4609,9 @@ reversed by Mark on 2026-11-07.
   so the consumer reuses it, adding public surface.
 
 *Agreed with Fable (run 6), pending Mark's sight:*
-- *The ADR number is provisional.* This ADR keeps PA57 for now; run 6's S13.245 platform branch also takes PA57,
-  so whichever of the two merges second renumbers to the next free number at rebase time, before its PR merges;
-  an ADR number is a label, not architecture or a wire contract, so renumbering reverses nothing. If this branch
-  renumbers, the references are this heading, `PublishEvidenceMissingException.cs`, `PublishTestRunEvidence.cs`,
-  `DefinitionLifecycleService.cs` (the `RequirePassingTestRunAsync` comment), `Storage/DefinitionStorageContracts.cs`
-  (two places), `TestRunService.cs`, `ITestRunService.cs`, `ITestRunTelemetryReader.cs`, the Compiler tests and `README.md`; a grep for `PA57` under `src` and `docs` after the rebase is the check.
+- *The ADR number.* Written as PA57; run 6's S13.245 platform branch also took PA57 and merged first (#233), so this
+  ADR was renumbered to PA58 when main was merged in (2026-12-17), with its citations in the Compiler code, tests and
+  `README.md`. An ADR number is a label, not architecture or a wire contract, so renumbering reverses nothing.
 - *The gate is its own step, not inside `LoadApprovableAsync`.* The order is `LoadApprovableAsync` (proposal in
   review, distinct approver, draft revision, report exists), then `RequirePassingTestRunAsync`, then re-validation,
   embedding, the conversation drop and the publish; that keeps the gate among the preconditions and before any
@@ -4383,3 +4647,42 @@ amend doc 13 §5.
 **K6 is not closed by this.** K6 holds that every governance fact sits on the HMAC-chained audit. A compensation that does not land leaves the trail showing a change that did not happen. That stays wrong until consumer S13.328 (b), a durable retry, or (c), reconciliation, lands. Containment only stops the cascade.
 
 Out of scope, and unchanged: the compensation's `failureReason` is still the change's `ex.Message`.
+
+## Consumer S13.386 — the platform's topology checks map a Cosmos 403 through one shared helper (2026-12-16 run 6; triage 2026-11-24, accepted block)
+
+At v0.61.0 the `CosmosTopologyCheck` in Audit, Hitl and ModelRoleConfig caught only a 404 around `ReadContainerAsync`.
+A refused read reached the startup-check runner in the SDK's words, which carry the principal id and the denied
+action. The consumer's three checks have mapped it since consumer S13.295; the 2026-11-24 triage asked for the same
+mapping here as one shared helper beside `StartupCheckResult` (the "S13.295 helper" in its Release 2 list), which the
+consumer's copies then call.
+
+*Decision.*
+- `Frontier.Platform.Serialization.CosmosReadRefusal` (public, static) holds the mapping. `Fail(containerName, database,
+  subStatusCode, activityId)` returns a failing `StartupCheckResult`. Substatus 5301 names Cosmos DB Built-in Data
+  Contributor on the database; any other substatus is reported with the role as a hint. The message text is the
+  consumer's, byte for byte, so the consumer can swap its copies without a test changing.
+- The SDK activity id ends the message as a trailing sentence, `Cosmos activity id: {id}.`, and a null or blank id
+  leaves the message as it was. **Decided (Mark, 2026-12-16), as proposed:** a trailing sentence, not a structured
+  field on `StartupCheckResult`.
+- The helper takes plain values (`int`, `string?`), not `CosmosException`, so Serialization stays free of the Cosmos SDK.
+- `CosmosReadRefusal.RbacUnauthorizedMetadataRequest = 5301` is pinned to the SDK's internal
+  `Microsoft.Azure.Documents.SubStatusCodes.RbacUnauthorizedMetadataRequest` by reflection, as the consumer pins it.
+- Each of the three checks now reads through an internal `CheckContainersAsync` and `ReadOrRefuseAsync`: 404 means
+  missing (as before), 403 goes to `CosmosReadRefusal`, and any other failure still propagates to the runner. The SDK
+  call itself stays in the `[ExcludeFromCodeCoverage]` `CheckAsync`.
+
+*Proposed (run 6) — pending Mark:*
+- The names `CosmosReadRefusal` and `Fail`. *Alternative:* a factory on `StartupCheckResult` itself
+  (`StartupCheckResult.CosmosRefused(...)`), which puts a Cosmos-specific member on the generic boot-check type.
+- The SDK pin lives in `Frontier.Platform.Audit.Tests` (`CosmosReadRefusalSdkPinTests`), which already references the
+  SDK, rather than adding `Microsoft.Azure.Cosmos` and `Newtonsoft.Json` to the Serialization tests for one assertion.
+  *Alternative:* pin it in the Serialization tests with those two references.
+- `RbacUnauthorizedMetadataRequest` is a public `const`, so the value is compiled into callers. 5301 is a fixed
+  service value, and the pin test catches an SDK renumbering at the platform. *Alternative:* `static readonly`.
+
+*Not built here (recorded, not dropped).* The consumer half: its three copies (Engagement, Registry, ArtifactState)
+call `CosmosReadRefusal` after the release that ships this. No live 403 proof: the emulator cannot produce an RBAC
+refusal, and the live proof waits on consumer S10.1.
+
+Release: **minor, additive.** One new public type with two members; no wire byte, container or topology row changes,
+and no consumer migration.

@@ -6,7 +6,7 @@ using Xunit;
 namespace Frontier.Platform.Workflow.Compiler.Tests;
 
 /// <summary>
-/// S13.316 (ADR-PA57; the S13.244 brief's D1–D7, decided by Mark 2026-12-16): <see cref="DefinitionLifecycleService.ApproveAsync"/>
+/// S13.316 (ADR-PA58; the S13.244 brief's D1–D7, decided by Mark 2026-12-16): <see cref="DefinitionLifecycleService.ApproveAsync"/>
 /// refuses a revision with no passing sandbox run of its definition, beside the distinct-approver and revision
 /// checks and before anything is validated, pinned or written.
 /// </summary>
@@ -188,7 +188,7 @@ public sealed class ApprovePublishEvidenceTests
     }
 
     /// <summary>
-    /// ADR-PA57 (proposed form): the stamp and the gate both hash the stored draft before contract embedding, so a
+    /// ADR-PA58 (proposed form): the stamp and the gate both hash the stored draft before contract embedding, so a
     /// run still binds when embedding changes the definition, and approval publishes the embedded form.
     /// </summary>
     [Fact]

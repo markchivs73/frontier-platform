@@ -41,8 +41,8 @@ internal sealed class CosmosApprovalStore(CosmosClient client, IOptions<CosmosOp
         new ApprovalLifecycle(this).WithdrawAsync(engagementId, approvalId, withdrawnBy, withdrawalReason, cancellationToken);
 
     /// <inheritdoc />
-    public Task<ApprovalTransitionResult> EscalateAsync(string engagementId, string approvalId, CancellationToken cancellationToken) =>
-        new ApprovalLifecycle(this).EscalateAsync(engagementId, approvalId, cancellationToken);
+    public Task<ApprovalTransitionResult> EscalateAsync(string engagementId, string approvalId, ApprovalEscalation escalation, CancellationToken cancellationToken) =>
+        new ApprovalLifecycle(this).EscalateAsync(engagementId, approvalId, escalation, cancellationToken);
 
     /// <inheritdoc />
     public async Task<VersionedApproval?> ReadAsync(string engagementId, string approvalId, CancellationToken cancellationToken)

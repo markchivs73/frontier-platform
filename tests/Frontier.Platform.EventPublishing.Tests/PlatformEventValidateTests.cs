@@ -11,6 +11,7 @@ public sealed class PlatformEventValidateTests
     {
         PlatformEventContractTests.StatusEvent().Validate();
         PlatformEventContractTests.BusinessEvent().Validate();
+        PlatformEventContractTests.RegistryEvent().Validate();
     }
 
     [Fact]
@@ -91,6 +92,56 @@ public sealed class PlatformEventValidateTests
         var violation = Assert.Single(Assert.Throws<ContractViolationException>((PlatformEventContractTests.BusinessEvent() with { Facts = facts }).Validate).Violations);
 
         Assert.Equal("facts: schema_ref must not be empty.", violation);
+    }
+
+    [Fact]
+    public void Validate_StatusEventWithoutDefinitionVersion_Throws()
+    {
+        var status = PlatformEventContractTests.StatusEvent();
+
+        AssertSingleViolation(status with { Provenance = status.Provenance with { DefinitionVersion = null } }, "provenance.definition_version must be at least 1.");
+    }
+
+    [Fact]
+    public void Validate_ExecutionEventWithRegistryProvenance_Throws()
+    {
+        var status = PlatformEventContractTests.StatusEvent();
+
+        AssertSingleViolation(status with { Provenance = status.Provenance with { RecordId = "io.frontier.demo/triage-agent" } }, "provenance of an execution event carries no registry record, transition or actor.");
+    }
+
+    [Fact]
+    public void Validate_RegistryEventWithAnEngagement_Throws() =>
+        AssertSingleViolation(PlatformEventContractTests.RegistryEvent() with { EngagementId = "eng-1" }, "a registry_lifecycle event carries no engagement_id.");
+
+    [Fact]
+    public void Validate_RegistryEventWithoutItsRecordBackReferences_ListsEach()
+    {
+        var registry = PlatformEventContractTests.RegistryEvent();
+        var broken = registry with { Provenance = registry.Provenance with { RecordId = "", RecordVersion = null, Transition = null, ActedBy = null } };
+
+        var violations = Assert.Throws<ContractViolationException>(broken.Validate).Violations;
+
+        Assert.Equal(["provenance.record_id must not be empty.", "provenance.record_version must not be empty.", "provenance.transition must be present.", "provenance.acted_by must not be empty."], violations);
+    }
+
+    [Fact]
+    public void Validate_RegistryEventWithExecutionProvenance_Throws()
+    {
+        var registry = PlatformEventContractTests.RegistryEvent();
+
+        AssertSingleViolation(registry with { Provenance = registry.Provenance with { ExecutionId = "run-7" } }, "provenance of a registry_lifecycle event carries no execution, workflow, definition or node.");
+    }
+
+    [Fact]
+    public void Validate_RegistryEventCarryingStatusFactsOrRef_Throws()
+    {
+        const string Expected = "a registry_lifecycle event carries no status, facts or payload_ref.";
+        var registry = PlatformEventContractTests.RegistryEvent();
+
+        AssertSingleViolation(registry with { Status = ExecutionStatus.Completed }, Expected);
+        AssertSingleViolation(registry with { Facts = EventSamples.InlineOutput() }, Expected);
+        AssertSingleViolation(registry with { PayloadRef = EventSamples.Ref() }, Expected);
     }
 
     private static void AssertSingleViolation(PlatformEvent platformEvent, string expected) =>

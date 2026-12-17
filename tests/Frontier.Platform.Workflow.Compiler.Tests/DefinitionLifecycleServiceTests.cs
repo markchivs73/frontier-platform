@@ -212,7 +212,7 @@ public sealed class DefinitionLifecycleServiceTests
     }
 
     /// <summary>
-    /// S13.316 (ADR-PA57): every save mints a fresh revision, never reusing the expected one, so an unhashed sandbox
+    /// S13.316 (ADR-PA58): every save mints a fresh revision, never reusing the expected one, so an unhashed sandbox
     /// run that binds by draft revision binds to exactly the definition it ran.
     /// </summary>
     [Fact]

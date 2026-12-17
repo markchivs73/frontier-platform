@@ -27,4 +27,10 @@ internal static class HitlFixtures
 
     /// <summary>A pending <see cref="ApprovalRequest"/> opened from <see cref="GateOpenRequest"/>.</summary>
     internal static ApprovalRequest PendingRequest() => ApprovalRequestFactory.Open(GateOpenRequest());
+
+    /// <summary>When <see cref="Escalation"/> happened: two minutes after the gate opened, its timeout.</summary>
+    internal static readonly DateTime EscalatedAtUtc = new(2026, 6, 12, 10, 2, 0, DateTimeKind.Utc);
+
+    /// <summary>An escalation to <paramref name="roles"/> at <see cref="EscalatedAtUtc"/>; no roles is no route (S13.245).</summary>
+    internal static ApprovalEscalation Escalation(params string[] roles) => new(roles, EscalatedAtUtc);
 }

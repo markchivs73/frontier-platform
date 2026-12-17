@@ -2,7 +2,7 @@ namespace Frontier.Platform.Workflow.Compiler;
 
 /// <summary>
 /// An approval was refused because the proposed revision has no passing sandbox test run (consumer S13.316,
-/// ADR-PA57; doc 13 §5 as amended by S13.244): no run of that definition that completed and succeeded, in
+/// ADR-PA58; doc 13 §5 as amended by S13.244): no run of that definition that completed and succeeded, in
 /// either gate mode, inside the sandbox retention window. Nothing was written: the proposal stays in review.
 /// The recovery is to run the unchanged draft in the sandbox and approve again. Derives from
 /// <see cref="InvalidOperationException"/>, so a caller that already maps a lifecycle refusal keeps doing so.

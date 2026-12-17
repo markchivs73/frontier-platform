@@ -35,6 +35,18 @@ internal static class EventSamples
         Output = output ?? ByRefOutput(),
     };
 
+    /// <summary>An agent record version that became active, as the registry recorded it: no execution references.</summary>
+    public static RecordedFact RegistryFact() => new()
+    {
+        FactId = "registry-event-io.frontier.demo/triage-agent:1.0:2",
+        Kind = RecordedFactKind.RegistryLifecycle,
+        OccurredAtUtc = RecordedAt,
+        RecordId = "io.frontier.demo/triage-agent",
+        RecordVersion = "1.0",
+        Transition = RegistryTransition.Active,
+        ActedBy = "4b8f0c2e-7d1a-4e5b-9c3f-2a6d8e1f0b7c",
+    };
+
     /// <summary>A by-ref output envelope: a staged batch with small facts beside it.</summary>
     public static TypedPayload ByRefOutput() => new()
     {
@@ -75,12 +87,17 @@ internal static class EventSamples
         return mapping;
     }
 
-    /// <summary>Valid options: status events on, one mapping, a topic and a source.</summary>
-    public static EventPublishingOptions Options(bool statusEvents = true, params BusinessEventMapping[] mappings)
+    /// <summary>Valid options: status and registry events on, one mapping, a topic and a source.</summary>
+    public static EventPublishingOptions Options(bool statusEvents = true, params BusinessEventMapping[] mappings) =>
+        Options(statusEvents, registryEvents: true, mappings);
+
+    /// <summary>Valid options with both pass-through switches chosen.</summary>
+    public static EventPublishingOptions Options(bool statusEvents, bool registryEvents, params BusinessEventMapping[] mappings)
     {
         var options = new EventPublishingOptions
         {
             PublishWorkflowStatusEvents = statusEvents,
+            PublishRegistryLifecycleEvents = registryEvents,
             EventGridTopicEndpoint = "https://frontier-events.westeurope-1.eventgrid.azure.net/api/events",
             EventSource = "/frontier/test",
         };

@@ -2,7 +2,7 @@ using Xunit;
 
 namespace Frontier.Platform.Workflow.Compiler.Tests;
 
-/// <summary>S13.316 (ADR-PA57): the typed refusal a consumer maps to its 409.</summary>
+/// <summary>S13.316 (ADR-PA58): the typed refusal a consumer maps to its 409.</summary>
 public sealed class PublishEvidenceMissingExceptionTests
 {
     [Fact]

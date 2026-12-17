@@ -39,6 +39,35 @@ public sealed class HitlServiceCollectionExtensionsTests
         Assert.IsType<ApprovalQueryService>(provider.GetRequiredService<IApprovalQueryService>());
         Assert.IsType<RollbackPlanner>(provider.GetRequiredService<IRollbackPlanner>());
         Assert.IsType<CosmosTopologyCheck>(provider.GetRequiredService<IStartupCheck>());
+        Assert.IsType<CosmosApprovalChangeFeed>(provider.GetRequiredService<IApprovalChangeFeed>());
+        Assert.IsType<NoEscalationRoute>(provider.GetRequiredService<IEscalationRouteResolver>());
+    }
+
+    /// <summary>S13.245 D3: a consumer that registers its escalation route before the call keeps it; the default fills only a gap.</summary>
+    [Fact]
+    public void AddFrontierHitl_ResolverAlreadyRegistered_KeepsTheConsumersResolver()
+    {
+        var services = new ServiceCollection();
+        var consumers = new FixedRoute();
+        services.AddSingleton<IEscalationRouteResolver>(consumers);
+
+        services.AddFrontierHitl(BuildConfiguration(new Dictionary<string, string?> { ["Cosmos:Key"] = EmulatorKey }));
+        using var provider = services.BuildServiceProvider();
+
+        Assert.Same(consumers, provider.GetRequiredService<IEscalationRouteResolver>());
+    }
+
+    [Fact]
+    public void AddFrontierHitl_ResolverRegisteredAfterTheCall_TheConsumersResolverWins()
+    {
+        var services = new ServiceCollection();
+        var consumers = new FixedRoute();
+
+        services.AddFrontierHitl(BuildConfiguration(new Dictionary<string, string?> { ["Cosmos:Key"] = EmulatorKey }));
+        services.AddSingleton<IEscalationRouteResolver>(consumers);
+        using var provider = services.BuildServiceProvider();
+
+        Assert.Same(consumers, provider.GetRequiredService<IEscalationRouteResolver>());
     }
 
     [Theory]
@@ -84,4 +113,11 @@ public sealed class HitlServiceCollectionExtensionsTests
 
     private static IConfiguration BuildConfiguration(Dictionary<string, string?> values) =>
         new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+
+    /// <summary>A consumer's resolver, recognisable by identity.</summary>
+    private sealed class FixedRoute : IEscalationRouteResolver
+    {
+        public Task<IReadOnlyList<string>> ResolveAsync(ApprovalRequest request, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<string>>(["workflow-admin"]);
+    }
 }

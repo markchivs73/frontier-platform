@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Frontier.Platform.Audit;
 
 /// <summary>
@@ -29,6 +31,34 @@ internal interface IAuditChainHeadStore
     /// Returns <see langword="false"/> on a concurrency conflict, so the caller re-reads and re-hashes.
     /// </summary>
     Task<bool> TryAppendAsync(SignedAuditRecord record, AuditChainHead head, string? expectedHeadETag, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The engagement's records as <see cref="AuditChainLink"/>s only, in <c>closed_at_utc</c> order, as
+    /// <see cref="IAuditRecordStore.GetChainAsync"/> orders whole records (S13.334 item 6). The headless append's
+    /// anchor needs only the tail's hash and the record count, so it no longer loads every record body in the
+    /// partition. A link whose schema major this build cannot read is refused exactly as a whole record is
+    /// (<see cref="AuditRecordSchemaGuard"/>), so an unreadable record never becomes a silent predecessor.
+    /// </summary>
+    Task<IReadOnlyList<AuditChainLink>> GetChainLinksAsync(string engagementId, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// The hash-link fields of one stored audit record, projected without its body (S13.334 item 6). The wire names are
+/// the signed record's own, so the Cosmos projection deserializes straight into this shape. It carries only what the
+/// anchor reads (the tail's hash) and what the schema guard reads; the proposal's fuller field list served a projected
+/// verify, which is not built. It is only ever read: no store method takes it, so it is never stored or signed.
+/// </summary>
+/// <param name="ExecutionId">The record's execution id (<c>execution_id</c>).</param>
+/// <param name="RecordHash">The record's own hash (<c>record_hash</c>).</param>
+/// <param name="SchemaVersion">The schema the record was written under (<c>schema_version</c>).</param>
+internal sealed record AuditChainLink(
+    [property: JsonPropertyOrder(0), JsonPropertyName("execution_id")] string ExecutionId,
+    [property: JsonPropertyOrder(1), JsonPropertyName("record_hash")] string RecordHash,
+    [property: JsonPropertyOrder(2), JsonPropertyName("schema_version")] string SchemaVersion)
+{
+    /// <summary>The projection of <paramref name="record"/>'s hash-link fields.</summary>
+    internal static AuditChainLink Of(SignedAuditRecord record) =>
+        new(record.ExecutionId, record.RecordHash, record.SchemaVersion);
 }
 
 /// <summary>
