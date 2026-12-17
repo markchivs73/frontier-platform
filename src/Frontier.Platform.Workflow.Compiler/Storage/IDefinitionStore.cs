@@ -85,6 +85,30 @@ public interface IDefinitionStore
         throw new NotSupportedException($"{GetType().Name} does not implement {nameof(DeleteDesignConversationAsync)}.");
 
     /// <summary>
+    /// Stamps each of <paramref name="turnIds"/> in <paramref name="workflowId"/>'s design conversation with
+    /// <paramref name="publishedVersion"/> (consumer S13.383, doc 14 §9), changing no other field of the turn. Called
+    /// by <see cref="DefinitionLifecycleService.ApproveAsync"/> before the publish write when
+    /// <see cref="ChatDesignerHistoryOptions.HistoryEnabled"/> is on. A turn that no longer exists, or that belongs to
+    /// another workflow's conversation, is skipped, and stamping a turn again overwrites its stamp.
+    /// </summary>
+    /// <remarks>
+    /// The default implementation reads each turn with <see cref="GetDesignTurnAsync"/> and writes it back with
+    /// <see cref="PersistDesignTurnAsync"/>, so a store that does not override it keeps publishing. It is not
+    /// guarded: a write to the turn between its read and its write-back is lost. <see cref="CosmosDefinitionStore"/>
+    /// overrides it with a patch of the one field.
+    /// </remarks>
+    async Task StampDesignTurnsAsync(string workflowId, IReadOnlyList<string> turnIds, int publishedVersion, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(workflowId);
+        ArgumentNullException.ThrowIfNull(turnIds);
+        foreach (var id in turnIds)
+        {
+            if (await GetDesignTurnAsync(id, ct).ConfigureAwait(false) is { } turn && turn.WorkflowId == workflowId)
+                await PersistDesignTurnAsync(turn with { PublishedVersion = publishedVersion }, ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Records <paramref name="supersededByVersion"/> as the successor of an older version that has
     /// none yet (GOV-14). A <c>published</c> version becomes <c>superseded</c>; a <c>retired</c> one
     /// stays retired but keeps the successor, so un-retiring it returns it to <c>superseded</c>

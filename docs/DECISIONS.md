@@ -4635,6 +4635,117 @@ evidence pre-check refuses first.
 `test_run_evidence_missing`, swap `PublishEvidence`'s binding to the hash (with the same revision fallback), and
 amend doc 13 §5.
 
+## ADR-PA59 — a publish archives the design turns no earlier version references
+
+Consumer task S13.383, split from S13.294 by ADR-PA51 (2026-11-30 run 4); the platform half, stacked on S13.316
+because both change `ApproveAsync`. The consumer's doc 14 §2 and §9 (ADR-CD1, chat history is persistent and
+draft-scoped) say that at publish the draft's turns are stamped `publishedVersion: N`, referenced from the version
+("the conversation that produced v4 is retrievable from v4's record"), and exempt from TTL. Nothing stamped or
+referenced a turn (ADR-PA51, *What existed*).
+
+**Decision (as built, run 6).**
+1. *Archive at publish, history on.* With `ChatDesignerHistoryOptions.HistoryEnabled` on (the default),
+   `ApproveAsync` reads the draft's turns after contract pinning, selects every turn that no existing version
+   references (`DesignTurnArchive.Unarchived`, in turn order), stamps them with the new version number through
+   `IDefinitionStore.StampDesignTurnsAsync`, and writes the version with `designTurnIds` listing them, in the same
+   store operation as the publish (the Cosmos store's atomic batch). The draft stays open after publish
+   (Mark, 2026-11-05), so the next publish archives the turns written since. The welcome turn is archived with the
+   first publish after it.
+2. *The reference is the truth; the stamp is a marker.* `designTurnIds` is written atomically with the version,
+   so it alone attributes a turn to a version. Nothing selects on the stamp; turns are selected by
+   reference, which is what lets a re-run archive the same turns again after a failed publish write.
+3. *No turn carries a TTL.* Stamped turns carry none, as doc 14 §9 requires; nothing writes a `ttl` on any turn
+   (see *Not built*).
+4. *History off is unchanged* (ADR-PA51): the conversation is dropped before the write, nothing is stamped, and
+   the version references no turn.
+5. *Two optional members, one store member.* `DesignTurnDocument.PublishedVersion` (`publishedVersion`) and
+   `DefinitionVersionDocument.DesignTurnIds` (`designTurnIds`), both null-omitting, so every existing turn and
+   version serializes as before; `designTurnIds` sits on the envelope, so the definition's bytes and hash are
+   untouched. `StampDesignTurnsAsync` is a default-implemented `IDefinitionStore` member that reads each turn and
+   writes it back with the stamp, so a store that does not override it keeps publishing (unlike
+   `DeleteDesignConversationAsync`, it is on the default path). `CosmosDefinitionStore` overrides it with a patch
+   of `/publishedVersion` per turn, so a concurrent write to a turn's other fields is kept; a turn deleted since it
+   was read is skipped. Both skip a turn id from another workflow's conversation: the default compares the turn's
+   `WorkflowId`, and the Cosmos patch runs on the workflow's partition, where such an id is not found.
+
+*What rests on what (verifier follow-up, run 6).* `publishedVersion` has no platform reader: it is a marker for the
+consumer (point 2), and nothing in the platform selects on it. That a turn id appears in at most one version's
+`designTurnIds` rests on two things. First, two approvals that pick the same version number cannot both land: the
+batch creates `{workflowId}:v{n}`, and the id is unique in the partition. Second, `ApproveAsync` reads the pointer
+**before** the version list (corrected 2026-12-17; it used to read the list first). The pointer is written only after its
+version exists (in the Cosmos store's batch; after `PublishVersionAsync` in the interface's default), so a publish landing between the two reads is already in the list, and this approval
+numbers past it without re-archiving its turns; one landing after both reads takes the same number, and one create
+fails (`DefinitionLifecycleApproveTests.ApproveAsync_PublishLandingBetweenTheReads_IsNumberedPast_AndItsTurnsAreNotArchivedAgain`,
+which fails under the old order). This assumes a version-list query issued after the pointer read sees that version
+(Cosmos read consistency), which no test pins. It is not checked across versions. "Nothing writes a `ttl` on any turn" rests on `DesignTurnDocument` having no `ttl` member and the
+Cosmos stamp patching only `/publishedVersion` (`CosmosDefinitionStoreDesignTurnTests`); no analyzer forbids adding
+one.
+
+**Not built: bounding an abandoned draft's unstamped turns.** The S13.383 entry asks for a housekeeping TTL "in
+both modes", and doc 14 §9 says unstamped turns of an abandoned draft "expire with a housekeeping TTL". The
+2026-12-11 decision round (consumer `DESIGN-DECISIONS.md`, point 4a: "An abandoned draft keeps it until the draft is
+deleted. No per-turn TTL") was decided for S13.294, the history-off case (ADR-PA51's Q1); ADR-PA51 point 2
+explicitly left "bounding abandoned drafts" to S13.383. So the requirement to bound abandoned drafts still stands
+in doc 14 §9; what is open is the mechanism and the window. Until Mark answers, nothing writes a `ttl` on any turn,
+no sweep exists, and doc 14 §9 is not amended: unstamped turns persist exactly as they did before this ADR. The two
+options for Mark:
+- **(A) Drop the requirement.** Unstamped turns live until the draft is deleted, in both modes, and doc 14 §9 is
+  amended to say so.
+- **(B) A housekeeping sweep** keyed on the chat-history index's `lastMessageAtUtc` against a configured window.
+  It is a new hosted job; its owner (the platform has no host, so the consumer Host or Engagement) and the window
+  value are undecided.
+
+A per-item Cosmos TTL is **not recommended** under either option: a Cosmos TTL counts from each item's last write,
+so any per-item value on unstamped turns deletes the oldest turns of a draft still being edited, and those turns
+are exactly what the next publish archives as design-rationale evidence.
+
+*Needs Mark (run 6):* leave the abandoned-draft bound unbuilt in this platform PR, choosing neither (A) nor (B):
+no `ttl` on any turn, no sweep, doc 14 §9's housekeeping sentence kept; everything else in this ADR stands as built
+(the stamp, the `designTurnIds` reference, no TTL on stamped turns, history off unchanged). Why: point 4a answers
+the history-off case only and ADR-PA51 point 2 defers bounding abandoned drafts to S13.383, so Mark has not decided
+against the bound; but a per-item TTL would silently destroy audit material, the only sound mechanism is a sweep
+with an undecided owner and window (architecture, not for an overnight run to invent), and (A) removes a behaviour
+doc 14 §9 specifies. Leaving it unbuilt is reversible and loses nothing. (Fable ruling, run 6.)
+
+**Proposed (run 6) — pending Mark.**
+- *The stamp is written before the publish write*, as the history-off drop is (ADR-PA51), so a failed stamp
+  publishes nothing and the approver approves again. If the publish write then fails, the turns already carry a
+  stamp naming a version that does not list them until an approval archives them again (point 2). *Alternative:*
+  stamp after the write, which leaves no stale stamp but makes a failed stamp a failure after a landed publish,
+  needing the ADR-PA50 treatment (its own exception type, and a retry at the next publish).
+- *The reference is a list of turn ids on the version document.* *Alternative:* no reference, with the
+  conversation found by querying turns on `publishedVersion`; that makes the non-atomic stamp the truth.
+- *Turns written before this release* are referenced by no version, so the first publish after the bump archives
+  them all, including the conversations of earlier versions. *Alternative:* attribute each to the first version
+  approved after it was created, by stamp only, since published versions are immutable and cannot gain a reference.
+- *A turn appended while an approval runs* (after its read) is left for the next publish.
+- *The default `StampDesignTurnsAsync` is not guarded*: a write to a turn between its read and its write-back is
+  lost. *Alternative:* default to `NotSupportedException` as the drop does, which would fail every history-on
+  publish through a store that does not override it.
+- *The ADR number.* Written as PA58; run 6's S13.245 branch took PA57 on main (#233) and S13.316 moved to PA58, so
+  this ADR became PA59 (2026-12-17), with its citations in `DefinitionLifecycleService.cs` (two comments),
+  `README.md` and two Compiler test summaries.
+
+**Surface.** Additive: two optional members, one default-implemented interface member and its Cosmos override. No
+existing call changes, nothing is removed, so the commit is not scoped `!`. Behaviour change: with history on, an
+approval now reads the draft's turns and writes a stamp on each unarchived one before the publish write, and a
+failure there refuses the approval with nothing published. Release: **minor**.
+
+**What the consumer does** (S13.383's consumer half, next run, after the v0.62.0 tag): add a *What landed
+(2026-12-16 run 6)* note to the S13.383 entry in its `IMPLEMENTATION-PLAN.md`, citing this ADR by its final number
+and the platform tests; show a version's conversation from its `designTurnIds`; amend doc 14 §2 and §9's *As built*
+notes; and carry the open abandoned-draft question above, keeping S13.383 unticked (or splitting the remainder into
+a follow-up task for Mark to number). Adding `workflow-definitions` to `ExpiryRequiredContainers`, as the entry
+asks, is held until Mark answers. No turn carries a `ttl`, but sandbox test runs in that container already do
+(S9.38e, `TestRunDocument.Ttl`), so the requirement is open only for turns, and the container may already need
+expiry on for the test runs' sake; the consumer half should check that before deciding the hold.
+
+*Agreed with Fable (run 6), pending Mark's sight:* this platform task makes no consumer-repo edit; the consumer
+half above carries the plan note, the doc 14 amendments and the open question, and this PR's description lists
+them as the hand-off. Why: the run's instruction is platform-side items only so the consumer inherits later, which
+outranks the brief's generic "update the plan entry"; this paragraph already records what the consumer must do, so
+deferring the plan note loses nothing.
+
 ## Consumer S13.328 (a2) — a lost compensation is contained, not repaired (2026-11-25 run 3; triage 2026-11-24, accepted block)
 
 `MappingGovernanceService` and `RoleDefinitionGovernanceService` called `IMappingDecisionRecorder.RecordCompensationAsync` unguarded, at eight places. Four of them were `catch { compensate; throw; }` and four were lost races that retry. A recorder whose compensation threw therefore replaced the store's failure, or aborted the retry. The consumer's own recorder already contained the failure (consumer S13.326), but the port did not require it.

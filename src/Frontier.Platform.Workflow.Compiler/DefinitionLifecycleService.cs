@@ -305,14 +305,17 @@ public sealed class DefinitionLifecycleService : IDefinitionLifecycleService
         // Pin the contracts before anything changes state, so a contract that cannot be pinned
         // leaves the proposal in review rather than approved with no version (ADR-E27 D15).
         var definition = await _contracts.EmbedAsync(draft.Definition, ct);
-        var existingVersions = await _store.GetAllVersionsAsync(proposal.WorkflowId, ct);
+        // The pointer is read before the versions. The pointer is written only after its version exists (in the
+        // Cosmos store's batch; after PublishVersionAsync in the interface's default), so a publish landing between
+        // the two reads is in the list (numbered past, its turns not re-archived), and one landing after both takes
+        // this number, whose create then fails (S13.383, ADR-PA59).
         var pointer = await _store.GetCurrentVersionPointerAsync(proposal.WorkflowId, ct);
+        var existingVersions = await _store.GetAllVersionsAsync(proposal.WorkflowId, ct);
         var versionDoc = NewVersion(proposal, approverId, definition, NextVersionNumber(pointer, existingVersions));
 
-        // S13.294: a sector that must not retain design conversations drops this one before the version is
-        // written, so a failed drop publishes nothing. Accepted loss (ADR-PA51): if the publish then fails, the
-        // approval was not written and the conversation is already gone.
-        await DropConversationUnlessKeptAsync(proposal.WorkflowId, ct);
+        // The conversation is settled before the version is written, so a failure here publishes nothing: dropped
+        // where it is not kept (S13.294, ADR-PA51), else archived with this version (S13.383, ADR-PA59).
+        versionDoc = versionDoc with { DesignTurnIds = await SettleConversationAsync(versionDoc, existingVersions, ct) };
 
         if (!await _store.ApproveAndPublishAsync(proposal, versionDoc, ct))
             throw new InvalidOperationException("Failed to approve proposal — it may have been modified concurrently");
@@ -459,11 +462,28 @@ public sealed class DefinitionLifecycleService : IDefinitionLifecycleService
     /// <summary>The design-conversation setting this service was built with (S13.294), for the composition root's tests.</summary>
     internal ChatDesignerHistoryOptions History => _history;
 
-    /// <summary>Drops the draft's design conversation when the deployment does not keep them (consumer S13.294, doc 14 §2).</summary>
-    private async Task DropConversationUnlessKeptAsync(string workflowId, CancellationToken ct)
+    /// <summary>
+    /// Settles the draft's design conversation before <paramref name="version"/> is written (doc 14 §2 and §9). With
+    /// history off it is dropped (consumer S13.294, ADR-PA51) and nothing is referenced. With history on, every
+    /// turn no existing version references is stamped with the new version number (consumer S13.383, ADR-PA59);
+    /// their ids are returned for the version to reference, or <see langword="null"/> when there are none.
+    /// </summary>
+    private async Task<IReadOnlyList<string>?> SettleConversationAsync(
+        DefinitionVersionDocument version,
+        IReadOnlyList<DefinitionVersionDocument> existingVersions,
+        CancellationToken ct)
     {
         if (!_history.HistoryEnabled)
-            await _store.DeleteDesignConversationAsync(workflowId, ct);
+        {
+            await _store.DeleteDesignConversationAsync(version.WorkflowId, ct);
+            return null;
+        }
+
+        var turnIds = DesignTurnArchive.Unarchived(await _store.GetAllDesignTurnsAsync(version.WorkflowId, ct), existingVersions);
+        if (turnIds is not null)
+            await _store.StampDesignTurnsAsync(version.WorkflowId, turnIds, version.DefinitionVersion, ct);
+
+        return turnIds;
     }
 
     /// <summary>

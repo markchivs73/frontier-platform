@@ -206,7 +206,8 @@ public sealed class CosmosDefinitionStore : IDefinitionStore
         SupersededByVersion = null,
         Retirement = null,
         Title = versionDoc.Title,
-        ChangeSummary = versionDoc.ChangeSummary
+        ChangeSummary = versionDoc.ChangeSummary,
+        DesignTurnIds = versionDoc.DesignTurnIds
     };
 
     /// <inheritdoc />
@@ -708,6 +709,27 @@ public sealed class CosmosDefinitionStore : IDefinitionStore
             () => ReadChatHistoryVersionAsync(workflowId, ct),
             (history, version) => TryReplaceChatHistoryAsync(history, version, ct),
             deleted);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>A patch of the one field per turn, so a concurrent write to the turn's other fields is not overwritten.</remarks>
+    public async Task StampDesignTurnsAsync(string workflowId, IReadOnlyList<string> turnIds, int publishedVersion, CancellationToken ct)
+    {
+        ValidateWorkflowId(workflowId);
+        ArgumentNullException.ThrowIfNull(turnIds);
+
+        PatchOperation[] stamp = [PatchOperation.Set("/publishedVersion", publishedVersion)];
+        foreach (var id in turnIds)
+        {
+            try
+            {
+                await _container.PatchItemAsync<DesignTurnDocument>(id, new PartitionKey(workflowId), stamp, cancellationToken: ct);
+            }
+            catch (CosmosException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                // Deleted with its draft since it was read: nothing to stamp.
+            }
+        }
     }
 
     /// <summary>The chat-history index with its ETag; null when the draft has none.</summary>
