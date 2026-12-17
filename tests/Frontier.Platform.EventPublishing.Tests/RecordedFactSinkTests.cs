@@ -135,8 +135,9 @@ public sealed class RecordedFactSinkTests
 
     /// <summary>
     /// One output per defect the fact's output check rejects. Rows 1–6 would otherwise fail the event at publish
-    /// (row 3 with a <see cref="NullReferenceException"/>); rows 7–8 break the envelope's payload/payload_ref/facts
-    /// exclusivity, which the event does not carry, so before this check they published.
+    /// (row 3 with a <see cref="NullReferenceException"/>). Rows 7–9 break the envelope's payload/payload_ref/facts
+    /// exclusivity (row 9: neither payload nor ref) and row 10 has a blank schema_ref; the event carries neither the
+    /// exclusivity nor the output's schema, so before this check rows 7–10 published.
     /// </summary>
     public static TheoryData<TypedPayload> BrokenOutputs()
     {
@@ -150,7 +151,9 @@ public sealed class RecordedFactSinkTests
             byRef with { PayloadRef = reference with { ContentType = " " } },
             byRef with { PayloadRef = reference with { SizeBytes = 0 } },
             byRef with { Payload = EventSamples.InlineOutput().Payload },
-            EventSamples.InlineOutput() with { Facts = byRef.Facts });
+            EventSamples.InlineOutput() with { Facts = byRef.Facts },
+            new TypedPayload { SchemaRef = byRef.SchemaRef },
+            byRef with { SchemaRef = " " });
     }
 
     [Fact]

@@ -67,6 +67,12 @@ public sealed class RecordedFactTests
             ["output: payload_ref: storage_uri must be present."],
             Assert.Throws<ContractViolationException>(EventSamples.NodeFact(EventSamples.ByRefOutput() with { PayloadRef = EventSamples.Ref() with { StorageUri = null! } }).Validate).Violations);
 
+    [Fact]
+    public void Validate_NodeFactWhoseOutputRefHasNoStorageUriAndABadHash_ReportsOnlyTheMissingUri() =>
+        Assert.Equal(
+            ["output: payload_ref: storage_uri must be present."],
+            Assert.Throws<ContractViolationException>(EventSamples.NodeFact(EventSamples.ByRefOutput() with { PayloadRef = EventSamples.Ref() with { StorageUri = null!, ContentHash = "not-a-hash" } }).Validate).Violations);
+
     /// <summary>Every event projected from an accepted fact passes the publisher's own validation.</summary>
     [Fact]
     public void ProjectWellFormed_EveryAcceptedSampleFact_YieldsOnlyEventsThatValidate()

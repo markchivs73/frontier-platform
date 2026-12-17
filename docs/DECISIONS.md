@@ -4409,18 +4409,20 @@ with an `output: …` violation and the rest of the batch publishes
 through the real publisher; `RecordedFactTests.Validate_NodeFactWhoseOutputRefCarriesAQuery_NamesTheOutputViolation`).
 A ref with no storage URI is named first, as `output: payload_ref: storage_uri must be present.`, so the dereference
 never runs (`RecordedFactTests.Validate_NodeFactWhoseOutputRefHasNoStorageUri_NamesItWithoutThrowingANullReference`);
-that early return reports only this violation for the output. Every event projected from an accepted sample fact
+that early return reports only this violation for the output
+(`…_NodeFactWhoseOutputRefHasNoStorageUriAndABadHash_ReportsOnlyTheMissingUri`). Every event projected from an accepted sample fact
 passes the publisher's validation (`RecordedFactTests.ProjectWellFormed_EveryAcceptedSampleFact_YieldsOnlyEventsThatValidate`);
 that no other accepted fact can fail at publish rests on reading each `PlatformEventRules` rule against
-`RecordedFactRules`. Against main's triage, all eleven of the new sink tests fail.
+`RecordedFactRules`. Against main's triage, all thirteen of the new sink tests fail.
 
 *Proposed (2026-12-17) — pending Mark:* the check covers the **whole** output envelope (`TypedPayload.Validate`), not
-only the ref of a mapped node fact. That also dead-letters three kinds of fact that never stalled the feed: a status
+only the ref of a mapped node fact. That also dead-letters four kinds of fact that never stalled the feed: a status
 fact with a malformed output (status events never carry it;
 `RecordedFactSinkTests.AcceptAsync_StatusFactWithAMalformedOutput_IsDeadLettered`), an unmapped node fact with one (it
 yields no event; `…_UnmappedNodeFactWithAMalformedOutput_IsDeadLetteredAndTheRestPublish`), and an output that breaks the
-payload/payload_ref/facts exclusivity rule, which the event does not carry and which used to publish (rows 7–8 of the
-real-publisher theory). Reason: B3 says a malformed fact is skipped, and a recorded fact with a malformed envelope is
+payload/payload_ref/facts exclusivity rule, which the event does not carry and which used to publish (rows 7–9 of the
+real-publisher theory), and an output with a blank `schema_ref`, which used to publish because the event's facts carry
+the mapping's schema, never the output's (row 10). Reason: B3 says a malformed fact is skipped, and a recorded fact with a malformed envelope is
 malformed whatever the publisher would have done with it. *Alternative:* check only `output.payload_ref`, and only on a
 node fact that a mapping matches, which changes nothing that did not stall.
 *Proposed (run 6) — pending Mark:*
