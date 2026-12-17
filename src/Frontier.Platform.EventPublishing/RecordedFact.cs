@@ -19,23 +19,23 @@ public sealed record RecordedFact
     /// <summary>Which event class the fact can feed.</summary>
     public required RecordedFactKind Kind { get; init; }
 
-    /// <summary>The engagement the fact belongs to.</summary>
-    public required string EngagementId { get; init; }
+    /// <summary>The engagement the fact belongs to; required for the execution kinds, absent for <see cref="RecordedFactKind.RegistryLifecycle"/>.</summary>
+    public string? EngagementId { get; init; }
 
     /// <summary>When the fact was recorded, in UTC.</summary>
     public required DateTime OccurredAtUtc { get; init; }
 
-    /// <summary>The execution that recorded the fact.</summary>
-    public required string ExecutionId { get; init; }
+    /// <summary>The execution that recorded the fact; required for the execution kinds, absent for a registry fact.</summary>
+    public string? ExecutionId { get; init; }
 
-    /// <summary>The workflow the execution runs.</summary>
-    public required string WorkflowId { get; init; }
+    /// <summary>The workflow the execution runs; required for the execution kinds, absent for a registry fact.</summary>
+    public string? WorkflowId { get; init; }
 
-    /// <summary>The pinned definition version.</summary>
-    public required int DefinitionVersion { get; init; }
+    /// <summary>The pinned definition version; required for the execution kinds, absent for a registry fact.</summary>
+    public int? DefinitionVersion { get; init; }
 
-    /// <summary>The pinned definition's hash.</summary>
-    public required string DefinitionHash { get; init; }
+    /// <summary>The pinned definition's hash; required for the execution kinds, absent for a registry fact.</summary>
+    public string? DefinitionHash { get; init; }
 
     /// <summary>The status reached; required for <see cref="RecordedFactKind.ExecutionStatus"/>.</summary>
     public ExecutionStatus? Status { get; init; }
@@ -48,6 +48,18 @@ public sealed record RecordedFact
 
     /// <summary>The node's recorded output envelope, if it has one — the only source a business projection reads.</summary>
     public TypedPayload? Output { get; init; }
+
+    /// <summary>The registry record's id (for example its reverse-DNS name); required for <see cref="RecordedFactKind.RegistryLifecycle"/>.</summary>
+    public string? RecordId { get; init; }
+
+    /// <summary>The registry record's version; required for <see cref="RecordedFactKind.RegistryLifecycle"/>.</summary>
+    public string? RecordVersion { get; init; }
+
+    /// <summary>The lifecycle state the record entered; required for <see cref="RecordedFactKind.RegistryLifecycle"/>.</summary>
+    public RegistryTransition? Transition { get; init; }
+
+    /// <summary>Who effected the transition, as the ADR-E8 actor string the registry recorded; required for <see cref="RecordedFactKind.RegistryLifecycle"/>.</summary>
+    public string? ActedBy { get; init; }
 
     /// <summary>Throws <see cref="ContractViolationException"/> when the fact cannot be projected.</summary>
     public void Validate()

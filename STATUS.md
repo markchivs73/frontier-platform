@@ -1,10 +1,11 @@
 # Status — Frontier Platform (reusable .NET packages)
 
-**Updated:** 2026-12-15 (S13.8a branch only; the rest of this note is as of 2026-10-23)
+**Updated:** 2026-12-16 (S13.8a lines only; the rest of this note is as of 2026-10-23)
 **State:** active
 **One-liner:** Twelve lockstep NuGet packages at v0.38.0 (tagged 2026-10-23, the first release through the new gate); v0.36.0 and v0.37.0 shipped this week for frontier-workflow's S13.119 and S13.120, and that consumer is on 0.37.0, which v0.38.0 does not change.
 
 ## Where it is
+- 2026-12-16 (overnight run 6): branch `feature/S13.8a-malformed-facts-registry-provenance`, committed and not pushed, follows #228 (merged, unreleased). Mark accepted ADR-PA56 as built with two changes: a malformed `RecordedFact` is skipped, logged and handed to the new consumer-owned `IRecordedFactDeadLetter` instead of stalling the feed (B3), and registry lifecycle events are built (`frontier.registry.{transition}`, provenance = record id/version, transition, actor; no execution refs) (B4). Eight smaller choices from that follow-up are *Proposed (run 6) — pending Mark* in ADR-PA56.
 - 2026-12-15 (overnight run 5): branch `feature/S13.8a-event-publishing`, committed and not pushed, builds the ADR-E17 publisher. It promotes `TypedPayload`/`PayloadRef` into Abstractions, forwarded from Serialization and Workflow.Model with byte-identical goldens, and adds `Frontier.Platform.EventPublishing`, the fourteenth package (ADR-PA56). The gate-notify and back-pressure levers, and six smaller choices, are *Proposed (run 5) — pending Mark*. Registry lifecycle events, mapping staleness and Event Grid request chunking remain open.
 - `main` @ d4a2d58 = v0.38.0: 68 PRs, all merged, none open. v0.38.0 (#68) is the v0.37.0 code with the public API shipped (3,538 entries moved into the Shipped files), so no consumer bump is owed. v0.36.0 (#64, `hitl!:`) added `IApprovalStore.DecideAsync` with `ApprovalDecisionResult`/`ApprovalDecisionTransition` (one ETag-guarded `pending|escalated → decided` write), the visit-bound stale-decision guard in `GraphOrchestratorSteps.DecideAsync`, and the source break `ITestRunExecutor.RaiseGateDecisionAsync(executionId, engagementId, …)` — ADR-PA17 amended. v0.37.0 (#65) added `ExecutionSnapshot.failure_detail` (`ExecutionFailureDetail`, built by `FailureDetailSummary`: message only, redacted, bounded to 512) — ADR-PA26 amended, additive.
 - Consumer adoption is current: frontier-workflow `FrontierPlatformVersion` is 0.37.0 (#360). Its docs still lag two platform ADRs: doc 12 does not mention `pin_model_roles` (ADR-PA29) and doc 20 still carries `base_version` (dropped by ADR-PA34); doc 05 has the ES256 wording (ADR-PA33).
@@ -26,7 +27,7 @@
 - None in this repo.
 
 ## Next actions
-- [15m] Review ADR-PA56's eight *Proposed (run 5)* items with Mark and freeze or flip each one. Done = each says Decided or is replaced.
+- [15m] Review ADR-PA56's *Proposed (run 6)* items (the 2026-12-16 follow-up: dead-letter port with no default, a third `registry_lifecycle` event class, no engagement on registry events, and five smaller ones) with Mark and freeze or flip each one. Done = each says Decided or is replaced.
 - [15m] After the S13.8a PR merges and is released, bump the consumer's `FrontierPlatformVersion`. The bump needs no source change, because the forwards keep every `using Frontier.Platform.Workflow.Model;` compiling.
 - [15m] Fix the stale package count in one `docs:` PR: `docs/DECISIONS.md` lines 15 and 498 still say "all nine"; README and the git-workflow skill say twelve. Done = `grep -n "all nine" docs/DECISIONS.md` finds nothing.
 - [15m] Prune the 65 merged remote branches after Mark OKs it: confirm each is a merged PR head with `gh api 'repos/markchivs73/frontier-platform/pulls?state=closed&per_page=100' --paginate` (`merged_at` set, `head.ref`), then `git push origin --delete <branch>`.

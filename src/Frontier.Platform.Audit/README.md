@@ -28,7 +28,7 @@ Only the composition root should call this. It binds and validates the `Cosmos` 
 section, registers the `CosmosClient` and `BlobServiceClient` (both wired to the shared
 `CanonicalProfile`), the record store, signer, query service and telemetry staging, the archival
 export hosted service, and three boot invariants: `SigningKeyCheck`, `SigningProfileCheck` and
-`CosmosTopologyCheck`.
+`CosmosTopologyCheck`. A 403 on a container read fails it with `CosmosReadRefusal`'s message (role, substatus, activity id), never the SDK's text.
 
 Configuration it expects:
 
@@ -123,6 +123,8 @@ Each record's `previous_record_hash` is its predecessor's `record_hash`, back to
 `IAuditSigner.VerifyAsync` re-derives the whole chain, recomputes every hash and signature, and
 reports both whether the target record's signature is valid and where — if anywhere — the chain
 first breaks.
+When the chain holds no record for the execution it throws `AuditRecordNotFoundException`, which names the execution
+and engagement. It derives from `InvalidOperationException`, so map it to "not found" by its own type (S13.334 item 5).
 
 **Verification follows the hash links, not the stored order.** A hash chain's order *is* its append
 order, and every record names its predecessor. `closed_at_utc` is a business field that happened to
@@ -149,7 +151,9 @@ stored before ADR-PA31 verifies exactly as it did.
 **An engagement whose chain predates the upgrade has no head.** The first append after upgrading
 reads the head, finds none, falls back to the stored chain's tail, chains from it, and creates the
 head from it in the same batch — recording how many records already existed as
-`unguarded_record_count`. There is no backfill job and nothing stored is rewritten.
+`unguarded_record_count`. There is no backfill job and nothing stored is rewritten. That fallback reads only each record's
+hash-link fields (`execution_id`, `record_hash`, `schema_version`), never the bodies, and a
+record of a schema this build cannot read still refuses the append (S13.334 item 6).
 
 **Forks are reported as forks, never as tampering.** If two records claim the same
 `previous_record_hash`, `VerificationResult.Forks` names them. A fork lying wholly within the records

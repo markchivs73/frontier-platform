@@ -1,7 +1,7 @@
 # Frontier.Platform.EventPublishing
 
-Derived outbound eventing (ADR-E17): turns recorded execution facts into canonical platform
-events and publishes them to external subscribers.
+Derived outbound eventing (ADR-E17): turns recorded execution and registry facts into canonical
+platform events and publishes them to external subscribers.
 
 **Events are derived, never raised.** A workflow progresses and records; this package reads what
 was recorded and publishes events from it. It never takes part in orchestration, and a definition
@@ -29,11 +29,13 @@ services.AddFrontierEventPublishing(configuration);
 Only the composition root should call this (a convention of the consuming solution: this repo has
 no composition root to hold it to). It binds the `EventPublishing` section and validates
 it at start, registers `IRecordedFactSink`, and registers the Event Grid adapter as
-`IPlatformEventPublisher` **unless you registered your own first**.
+`IPlatformEventPublisher` **unless you registered your own first**. You must also register an
+`IRecordedFactDeadLetter` (see below): there is no default, and the sink does not resolve without one.
 
 ```json
 "EventPublishing": {
   "PublishWorkflowStatusEvents": true,
+  "PublishRegistryLifecycleEvents": true,
   "EventGridTopicEndpoint": "https://<topic>.<region>-1.eventgrid.azure.net/api/events",
   "EventSource": "/frontier/<deployment>",
   "BusinessEvents": [
@@ -58,33 +60,54 @@ Recorded truth (snapshots, lifecycle documents) lives in containers the consumin
 in shapes this package does not know. So the consumer hosts the change-feed reader, in the worker
 head or as a side-car. It maps each document to `RecordedFact` values and hands each batch to
 `IRecordedFactSink.AcceptAsync`. **Checkpoint the feed only after that call returns.** A throw
-means some event was not published, and offering the batch again is what makes delivery
-at-least-once. The package cannot enforce this, because it never sees the reader or its lease:
+means some event was not published (or a malformed fact was not reported), and offering the batch
+again is what makes delivery at-least-once. The package cannot enforce this, because it never sees the reader or its lease:
 the rule rests on the consumer's reader. The partitions are `/engagementId`, so the change feed keeps each engagement's
-facts in order.
+facts in order. That ordering statement applies to execution facts only: registry facts come from your registry
+record feed and carry no engagement ordering guarantee from this library, so subscribers key on `event_id` and order
+by `record_id`/`record_version`/`occurred_at_utc`.
+
+**A malformed fact does not stall the feed.** A `RecordedFact` that breaks its kind's rules (a
+missing id, a non-UTC time, a status fact without a status, a registry fact carrying an execution
+reference, and so on) is a defect in your document mapping, which no retry can cure. The sink
+skips it, logs it at Warning with its fact id and violations, and hands it with those violations to
+your `IRecordedFactDeadLetter`; the rest of the batch is published. Where it goes from there (a
+dead-letter container, an alert) is yours. If the dead-letter port or the publisher throws, the sink
+throws and the batch comes again, so a transient fault is never mistaken for a malformed fact.
+
+```csharp
+services.AddSingleton<IRecordedFactDeadLetter, MyDeadLetterContainer>();
+```
 
 `RecordedFact.FactId` must be stable across redeliveries, for example the snapshot id plus its
 sequence. The event id is derived from it. This too rests on the consumer's mapping; the package
 only sees one delivery at a time, so it cannot tell a redelivery with a new id from a new fact.
 
-## The two event classes (ADR-E17 decision 3)
+## The event classes (ADR-E17 decisions 3 and 4)
 
 - **Workflow status**: a pass-through of the lifecycle vocabulary. An `execution_status` fact
   becomes `frontier.execution.{status}` (for example `frontier.execution.completed`), carrying
   the status and the provenance and nothing else. It is off unless `PublishWorkflowStatusEvents`
-  is set. The `frontier.` prefix is reserved for this class.
+  is set. The `frontier.` prefix is reserved for the platform's pass-through classes.
 - **Business events**: config entries `(workflowId, nodeId, fact) → event name + field
   projection`. A matching `node_fact` yields one event per entry. Its projected fields ride in
   `facts`, an inline ADR-E2 envelope under the entry's `SchemaRef`. Each field copies **one scalar
 value** (string, number, boolean or null); a path that ends on an object or array is left out, so
 a mapping can never copy a recorded subtree into an event. If the recorded output is
   staged, its `PayloadRef` passes through as `payload_ref`.
+- **Registry lifecycle**: a pass-through of the registry vocabulary (connector or agent
+  `registered`/`active`/`retired`, per ADR-CD9/ADR-E13a). A `registry_lifecycle` fact becomes
+  `frontier.registry.{transition}`, carrying as provenance the record id and version, the
+  transition and the acting human (the ADR-E8 actor string the registry recorded), and **no
+  execution or engagement reference**: a registry record belongs to the deployment. Its time is
+  the event's `occurred_at_utc`. It is off unless `PublishRegistryLifecycleEvents` is set.
 
 ## The contract (ADR-E17 decision 4)
 
 `PlatformEvent` is a public contract on the canonical profile. It carries `schema_version` and
 provenance back-references: execution, workflow, pinned definition version and hash, node, and
-fact. These trace every event to the signed record. It carries **facts and refs, never content**,
+fact for an execution event; record id and version, transition, actor, and fact for a registry
+event. These trace every event to the signed record. It carries **facts and refs, never content**,
 and a ref grants nothing (ADR-SEC5). In code that means: staged bytes are never fetched (drift
 guard 2), and a projection copies only named scalar values, never a recorded object or array
 (`FactProjectionTests.Project_InlinePayloadSubtree_IsNotCopiedIntoTheEvent`). Which scalars are
@@ -94,7 +117,8 @@ lowercase hex SHA-256 over the fact id and the event type, so a redelivered even
 exactly.
 
 On Event Grid each event is a CloudEvents 1.0 envelope. Its `id` and `type` are the event's, its
-`source` is `EventSource`, its `subject` is `engagements/{e}/executions/{x}[/nodes/{n}]`, its
+`source` is `EventSource`, its `subject` is `engagements/{e}/executions/{x}[/nodes/{n}]` (or
+`registry/{record id}/versions/{version}` for a registry event), its
 `time` is the recorded time, and its `data` is the event's canonical bytes.
 
 ## Drift guards (normative)
@@ -114,5 +138,5 @@ On Event Grid each event is a CloudEvents 1.0 envelope. Its `id` and `type` are 
 There is no in-library buffer. A slow or failing publisher fails `AcceptAsync`, the feed is not
 checkpointed, and the batch comes again. Retry and dead-lettering towards slow subscribers belong
 to Event Grid, per subscription, behind the endpoint: that is the topic's subscription
-configuration, which no code in this package touches or can test. (*Proposed, run 5: see DECISIONS.md, the
-ADR-E17 build addendum.*)
+configuration, which no code in this package touches or can test. (Decided 2026-12-16: see
+ADR-PA56 in DECISIONS.md.)

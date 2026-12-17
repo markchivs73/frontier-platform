@@ -57,6 +57,30 @@ internal sealed class CosmosAuditRecordStore(CosmosClient client, IOptions<Cosmo
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<AuditChainLink>> GetChainLinksAsync(string engagementId, CancellationToken cancellationToken)
+    {
+        var container = client.GetContainer(options.Value.Database, ContainerName);
+        var requestOptions = new QueryRequestOptions { PartitionKey = new PartitionKey(engagementId) };
+        var links = new List<AuditChainLink>();
+
+        using var iterator = container.GetItemQueryIterator<AuditChainLink>(new QueryDefinition(ChainLinksQuery), requestOptions: requestOptions);
+        while (iterator.HasMoreResults)
+        {
+            foreach (var link in await iterator.ReadNextAsync(cancellationToken))
+            {
+                links.Add(AuditRecordSchemaGuard.EnsureReadable(link));
+            }
+        }
+
+        return links;
+    }
+
+    /// <summary>The <see cref="AuditChainLink"/> projection, in the order <see cref="GetChainAsync"/> reads whole records (S13.334 item 6).</summary>
+    internal const string ChainLinksQuery =
+        "SELECT c.record.execution_id, c.record.record_hash, c.record.schema_version FROM c "
+        + $"WHERE {AuditRecordDocumentId.RecordDocumentPredicate} ORDER BY c.record.closed_at_utc ASC";
+
+    /// <inheritdoc />
     public Task CreateAsync(SignedAuditRecord record, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(record);

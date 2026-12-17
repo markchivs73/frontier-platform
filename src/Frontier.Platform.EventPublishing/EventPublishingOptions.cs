@@ -14,6 +14,9 @@ public sealed class EventPublishingOptions
     /// <summary>Whether the lifecycle pass-through class is published in this deployment. Off unless switched on.</summary>
     public bool PublishWorkflowStatusEvents { get; init; }
 
+    /// <summary>Whether the registry lifecycle pass-through class (ADR-E17 decision 4) is published in this deployment. Off unless switched on.</summary>
+    public bool PublishRegistryLifecycleEvents { get; init; }
+
     /// <summary>The business-event mapping entries.</summary>
     public IList<BusinessEventMapping> BusinessEvents { get; } = [];
 

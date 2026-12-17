@@ -12,11 +12,15 @@ public sealed class AuditChainVerifierTests
     private static readonly SigningKey V2 = FakeRotatingKeyProvider.V2;
 
     [Fact]
-    public void Verify_NoRecordForExecutionId_Throws()
+    public void Verify_NoRecordForExecutionId_ThrowsTheTypedNotFoundNamingTheExecutionAndEngagement()
     {
-        var ex = Assert.Throws<InvalidOperationException>(() => AuditChainVerifier.Verify([], "eng-1::wf-1", "eng-1", Keys(V1)));
+        // S13.334 item 5: typed, so a caller can map "not found" without catching every InvalidOperationException.
+        var ex = Assert.Throws<AuditRecordNotFoundException>(() => AuditChainVerifier.Verify([], "eng-1::wf-1", "eng-1", Keys(V1)));
 
+        Assert.Equal("eng-1::wf-1", ex.ExecutionId);
+        Assert.Equal("eng-1", ex.EngagementId);
         Assert.Contains("eng-1::wf-1", ex.Message, StringComparison.Ordinal);
+        Assert.IsAssignableFrom<InvalidOperationException>(ex);
     }
 
     [Fact]

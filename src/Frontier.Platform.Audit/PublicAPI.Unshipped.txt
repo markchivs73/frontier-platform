@@ -1,1 +1,8 @@
 #nullable enable
+Frontier.Platform.Audit.AuditRecordNotFoundException
+Frontier.Platform.Audit.AuditRecordNotFoundException.AuditRecordNotFoundException() -> void
+Frontier.Platform.Audit.AuditRecordNotFoundException.AuditRecordNotFoundException(string! message) -> void
+Frontier.Platform.Audit.AuditRecordNotFoundException.AuditRecordNotFoundException(string! message, System.Exception! innerException) -> void
+Frontier.Platform.Audit.AuditRecordNotFoundException.EngagementId.get -> string!
+Frontier.Platform.Audit.AuditRecordNotFoundException.ExecutionId.get -> string!
+static Frontier.Platform.Audit.AuditRecordNotFoundException.For(string! executionId, string! engagementId) -> Frontier.Platform.Audit.AuditRecordNotFoundException!

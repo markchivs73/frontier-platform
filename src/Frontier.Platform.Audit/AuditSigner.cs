@@ -102,7 +102,7 @@ internal sealed class AuditSigner(
     /// <summary>
     /// What the next record chains from. The head is authoritative when it exists. When it does not,
     /// the engagement's chain either is empty (genesis) or predates ADR-PA31, and the anchor is
-    /// recovered from the stored chain's tail — the first append after the upgrade creates the head
+    /// recovered from the stored chain's tail, read as hash links only — the first append after the upgrade creates the head
     /// from it, with no backfill job and nothing stored rewritten (ADR-PA31 migration).
     /// </summary>
     internal async Task<AuditChainAnchor> ReadAnchorAsync(string engagementId, CancellationToken cancellationToken)
@@ -112,14 +112,15 @@ internal sealed class AuditSigner(
             return new AuditChainAnchor(state.Head.RecordHash, state.Head.Sequence, state.Head.UnguardedRecordCount, state.ETag);
         }
 
-        var chain = await recordStore.GetChainAsync(engagementId, cancellationToken);
-        var previousRecordHash = chain.Count > 0
-            ? chain[^1].RecordHash
+        // S13.334 item 6: only the hash-link fields are read, never the record bodies.
+        var links = await headStore.GetChainLinksAsync(engagementId, cancellationToken);
+        var previousRecordHash = links.Count > 0
+            ? links[^1].RecordHash
             : AuditRecordHasher.ComputeGenesisHash(engagementId);
 
         // The whole existing chain predates the guard, so every one of its records is one that could
         // have forked; the count is frozen into the head the batch is about to create.
-        return new AuditChainAnchor(previousRecordHash, chain.Count, chain.Count, ETag: null);
+        return new AuditChainAnchor(previousRecordHash, links.Count, links.Count, ETag: null);
     }
 }
 
