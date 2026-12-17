@@ -1178,7 +1178,7 @@ audit trail as evidence).
 *Agreed with Fable (run 6), pending Mark's sight:* as an interim, verify keeps reading whole records. The headless anchor's
 hash-link projection (`AuditSigner.ReadAnchorAsync` through the internal `IAuditChainHeadStore.GetChainLinksAsync`, with
 the schema guard applied to the projected `schema_version`) ships as built. The paged verify walk is **not** built in run
-6. It is filed in the consumer plan under S13.334 as a follow-up: "verify's read is still uncapped; proposed: page the
+6. It is to be filed in the consumer plan under S13.334 as a follow-up: "verify's read is still uncapped; proposed: page the
 walk carrying the cursor hash", for Mark to confirm. The chain route's cap stays the consumer's doc 20 paging change.
 *Why:* item 6's projection has no body. `AuditChainVerifier.HashMatches` recomputes each walked record's hash from its
 full content, and that is the item 1(a) check that catches an edited body under a bogus key id. A projected verify would

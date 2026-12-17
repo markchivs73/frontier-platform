@@ -361,6 +361,19 @@ public sealed class AuditSignerTests
     }
 
     [Fact]
+    public async Task VerifyAsync_ReadsWholeRecordsNotHashLinks()
+    {
+        // S13.334 item 6 (run-6 ruling): verify recomputes each record's hash over its content, so it never reads the projection.
+        var store = new FakeAuditRecordStore();
+        var (_, second) = SeedUnguardedChain(store);
+
+        await Signer(store).VerifyAsync(second.ExecutionId, second.EngagementId, CancellationToken.None);
+
+        Assert.Equal(1, store.ChainReads);
+        Assert.Equal(0, store.ChainLinkReads);
+    }
+
+    [Fact]
     public async Task SignAsync_HeadlessChainHoldsAForeignSchemaRecord_RefusesTheAppendAndStoresNothing()
     {
         // S13.334 item 6: the hash-link read refuses what the whole-record read refused, so a record this build cannot
