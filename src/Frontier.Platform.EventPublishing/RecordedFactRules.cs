@@ -32,9 +32,14 @@ internal static class RecordedFactRules
         PlatformEventRules.AddIf(HasRegistryReference(fact), "an execution fact carries no registry record, transition or actor.", violations);
     }
 
-    /// <summary>What an execution fact's kind adds: a status, or a node and its fact.</summary>
+    /// <summary>
+    /// What an execution fact's kind adds: a status, or a node and its fact. Its output envelope is
+    /// validated here too, so a bad <c>payload_ref</c> is dead-lettered rather than thrown by the publisher.
+    /// </summary>
     internal static void ExecutionShape(RecordedFact fact, List<string> violations)
     {
+        PlatformEventRules.Nested("output", fact.Output, violations);
+
         if (fact.Kind == RecordedFactKind.ExecutionStatus)
         {
             PlatformEventRules.AddIf(fact.Status is null, "an execution_status fact must carry status.", violations);

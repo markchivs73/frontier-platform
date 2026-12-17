@@ -52,6 +52,16 @@ public sealed class RecordedFactTests
     }
 
     [Fact]
+    public void Validate_NodeFactWhoseOutputRefCarriesAQuery_NamesTheOutputViolation()
+    {
+        var fact = EventSamples.NodeFact(EventSamples.ByRefOutput() with { PayloadRef = EventSamples.Ref() with { StorageUri = new Uri("https://frontierstaging.blob.core.windows.net/staging/rows.json?sig=x") } });
+
+        var violation = Assert.Single(Assert.Throws<ContractViolationException>(fact.Validate).Violations);
+
+        Assert.StartsWith("output: payload_ref: storage_uri must not carry a query string", violation, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Validate_ExecutionFactWithoutDefinitionVersion_Throws() =>
         Assert.Equal(
             "an execution fact must carry definition_version of at least 1.",

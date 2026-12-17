@@ -4399,7 +4399,12 @@ each malformed one at Warning with its fact id, kind and violations (no content:
 values), and hands it with its violations to the new consumer-owned port `IRecordedFactDeadLetter`. The rest of the
 batch is published as one batch. Tests: `RecordedFactSinkTests.AcceptAsync_MalformedFactInTheBatch_IsSkippedAndTheRestPublish`,
 `…_MalformedFact_IsDeadLetteredWithItsViolations`, `…_MalformedFact_IsLoggedAsAWarningNamingTheFactAndItsViolations`,
-`…_PublisherFails_Throws_SoTheFeedIsNotCheckpointed`.
+`…_PublisherFails_Throws_SoTheFeedIsNotCheckpointed`. *Amended 2026-12-17:* the triage did not check an execution fact's `output`, so a node_fact whose
+`payload_ref` was malformed passed it and the publisher's `PlatformEvent.Validate` then threw a permanent
+`ContractViolationException`, stalling the feed after all (found by the run-6 pr-verifier). `RecordedFactRules` now
+validates `output` with the same nested rule the event uses, so such a fact is dead-lettered with an
+`output: payload_ref: …` violation (`RecordedFactTests.Validate_NodeFactWhoseOutputRefCarriesAQuery_NamesTheOutputViolation`,
+`RecordedFactSinkTests.AcceptAsync_NodeFactWithAnInvalidOutputRef_IsDeadLetteredAndTheRestPublish`).
 *Proposed (run 6) — pending Mark:*
 - *The seam is a port, and it has no default.* `IRecordedFactDeadLetter.DeadLetterAsync(fact, violations, ct)`, one
   call per skipped fact. `AddFrontierEventPublishing` registers no implementation, so a host that does not supply one

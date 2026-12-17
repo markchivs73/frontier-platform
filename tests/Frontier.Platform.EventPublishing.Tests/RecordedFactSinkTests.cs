@@ -77,6 +77,19 @@ public sealed class RecordedFactSinkTests
     }
 
     [Fact]
+    public async Task AcceptAsync_NodeFactWithAnInvalidOutputRef_IsDeadLetteredAndTheRestPublish()
+    {
+        var publisher = new RecordingPublisher();
+        var deadLetter = new RecordingDeadLetter();
+        var malformed = EventSamples.NodeFact(EventSamples.ByRefOutput() with { PayloadRef = EventSamples.Ref() with { ContentHash = "not-a-hash" } });
+
+        await Sink(publisher, deadLetter: deadLetter).AcceptAsync([malformed, EventSamples.StatusFact()], CancellationToken.None);
+
+        Assert.Same(malformed, Assert.Single(deadLetter.Letters).Fact);
+        Assert.Equal(["frontier.execution.completed"], Assert.Single(publisher.Batches).Select(e => e.EventType));
+    }
+
+    [Fact]
     public async Task AcceptAsync_MalformedFact_IsLoggedAsAWarningNamingTheFactAndItsViolations()
     {
         var logger = new CapturingLogger<RecordedFactSink>();
