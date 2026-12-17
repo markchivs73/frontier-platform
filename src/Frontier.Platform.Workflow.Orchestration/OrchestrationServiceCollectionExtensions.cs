@@ -2,6 +2,7 @@ using Frontier.Platform.Serialization;
 using Frontier.Platform.Workflow.Model;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Frontier.Platform.Workflow.Orchestration;
 
@@ -44,6 +45,9 @@ public static class OrchestrationServiceCollectionExtensions
             .Bind(configuration.GetSection(OrchestrationOptions.ArtifactName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
+
+        // TryAdd so a consumer that already registered a TimeProvider keeps theirs (EscalateApprovalActivity stamps its time).
+        services.TryAddSingleton(TimeProvider.System);
 
         return services
             .AddTransient<GraphOrchestrator>()

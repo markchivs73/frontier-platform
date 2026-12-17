@@ -51,8 +51,13 @@ public interface IApprovalStore
     /// request and a withdrawn one are never overwritten: they come back
     /// <see cref="ApprovalTransitionOutcome.Refused"/> with the stored record. An unknown id is
     /// <see cref="ApprovalTransitionOutcome.NotFound"/>.
+    /// <para>
+    /// The escalated record is <paramref name="escalation"/>'s <see cref="ApprovalEscalation.ApplyTo"/> of the stored
+    /// one (consumer S13.245 D3): it records the roles the request is routed to, when, and whether its timer or its
+    /// approver escalated it. A request already escalated keeps its first stamp, so a retried activity converges.
+    /// </para>
     /// </summary>
-    Task<ApprovalTransitionResult> EscalateAsync(string engagementId, string approvalId, CancellationToken cancellationToken);
+    Task<ApprovalTransitionResult> EscalateAsync(string engagementId, string approvalId, ApprovalEscalation escalation, CancellationToken cancellationToken);
 
     /// <summary>
     /// The doc 12 §8 recovery-sweep's gate-reraise check: every

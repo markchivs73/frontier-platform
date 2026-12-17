@@ -9,7 +9,8 @@ namespace Frontier.Platform.Hitl;
 /// gate visit, partitioned by <see cref="EngagementId"/> (ADR-S1). Created
 /// <see cref="ApprovalRequestStatus.Pending"/> by <see cref="RequestApprovalActivity"/>;
 /// <see cref="EscalateApprovalActivity"/> transitions it to
-/// <see cref="ApprovalRequestStatus.Escalated"/> on timeout. <see cref="Decision"/> is
+/// <see cref="ApprovalRequestStatus.Escalated"/> on timeout or an approver's escalate, stamping the route
+/// (<see cref="EscalatedToRoles"/>, <see cref="EscalatedAtUtc"/>, <see cref="EscalationTrigger"/>; S13.245). <see cref="Decision"/> is
 /// embedded once decided (doc 06 §9). Deciding, withdrawing (S13.149) and escalating are the
 /// ETag-guarded updates: <see cref="IApprovalStore.DecideAsync"/>, <see cref="IApprovalStore.WithdrawAsync"/>
 /// and <see cref="IApprovalStore.EscalateAsync"/>.
@@ -90,4 +91,25 @@ public sealed record ApprovalRequest
     [JsonPropertyOrder(13)]
     [JsonPropertyName("withdrawal_reason")]
     public string? WithdrawalReason { get; init; }
+
+    /// <summary>
+    /// The roles this request was routed to when it last escalated (consumer S13.245 D3, doc 06 §7), as
+    /// <see cref="IEscalationRouteResolver"/> answered at the time: once <see cref="Status"/> is
+    /// <see cref="ApprovalRequestStatus.Escalated"/>, they may decide it beside <see cref="ApproverRoles"/>.
+    /// <b>Additive and optional</b>: absent before the request escalates, on every request written before this
+    /// field existed, and when the deployment configured no escalation route.
+    /// </summary>
+    [JsonPropertyOrder(14)]
+    [JsonPropertyName("escalated_to_roles")]
+    public IReadOnlyList<string>? EscalatedToRoles { get; init; }
+
+    /// <summary>When this request last escalated, in UTC. Additive and optional, as <see cref="EscalatedToRoles"/>, but present on every escalation this field's release writes, routed or not.</summary>
+    [JsonPropertyOrder(15)]
+    [JsonPropertyName("escalated_at_utc")]
+    public DateTime? EscalatedAtUtc { get; init; }
+
+    /// <summary>What escalated this request last: its timer or its approver. Additive and optional, as <see cref="EscalatedAtUtc"/>.</summary>
+    [JsonPropertyOrder(16)]
+    [JsonPropertyName("escalation_trigger")]
+    public EscalationTrigger? EscalationTrigger { get; init; }
 }

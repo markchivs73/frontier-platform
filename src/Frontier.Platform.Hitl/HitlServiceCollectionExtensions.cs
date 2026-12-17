@@ -2,6 +2,7 @@ using Frontier.Platform.Serialization;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace Frontier.Platform.Hitl;
@@ -15,9 +16,10 @@ public static class HitlServiceCollectionExtensions
     /// <summary>
     /// Binds and validates <see cref="CosmosOptions"/> (doc 12 §4 "options with teeth"),
     /// and registers the <see cref="CosmosClient"/>, <see cref="IApprovalStore"/>,
-    /// <see cref="IApprovalQueryService"/>, <see cref="RequestApprovalActivity"/>,
-    /// <see cref="EscalateApprovalActivity"/>, <see cref="IRollbackPlanner"/>, and the
-    /// <see cref="CosmosTopologyCheck"/> boot invariant (doc 12 §6).
+    /// <see cref="IApprovalQueryService"/>, <see cref="IApprovalChangeFeed"/>, <see cref="IRollbackPlanner"/>,
+    /// and the <see cref="CosmosTopologyCheck"/> boot invariant (doc 12 §6). It also registers a default
+    /// <see cref="IEscalationRouteResolver"/> that answers no route (consumer S13.245 D3), only when none is
+    /// registered yet: a consumer that configures escalation routing registers its own, before or after this call.
     /// </summary>
     public static IServiceCollection AddFrontierHitl(this IServiceCollection services, IConfiguration configuration)
     {
@@ -28,11 +30,14 @@ public static class HitlServiceCollectionExtensions
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        services.TryAddSingleton<IEscalationRouteResolver, NoEscalationRoute>();
+
         return services
             .AddSingleton(CreateCosmosClient)
             .AddSingleton<DecidedApprovalQuery>()
             .AddSingleton<IApprovalStore, CosmosApprovalStore>()
             .AddSingleton<IApprovalQueryService, ApprovalQueryService>()
+            .AddSingleton<IApprovalChangeFeed, CosmosApprovalChangeFeed>()
             .AddSingleton<IRollbackPlanner, RollbackPlanner>()
             .AddSingleton<IStartupCheck, CosmosTopologyCheck>();
     }

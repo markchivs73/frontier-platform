@@ -31,6 +31,9 @@ public sealed class ApprovalRequestSerializationTests
 
         Assert.Null(request.WithdrawnBy);
         Assert.Null(request.WithdrawalReason);
+        Assert.Null(request.EscalatedToRoles);
+        Assert.Null(request.EscalatedAtUtc);
+        Assert.Null(request.EscalationTrigger);
         Assert.Equal(legacy, CanonicalProfile.SerializeCanonical(request));
     }
 
@@ -58,6 +61,46 @@ public sealed class ApprovalRequestSerializationTests
     [InlineData(nameof(ApprovalRequest.WithdrawalReason))]
     public void WithdrawalMembers_AreNotRequired(string property) =>
         Assert.Empty(typeof(ApprovalRequest).GetProperty(property)!.GetCustomAttributes(typeof(RequiredMemberAttribute), false));
+
+    /// <summary>S13.245 D3: the escalation stamp, pinned byte for byte, with the dates canonical and the trigger a snake_case string.</summary>
+    [Fact]
+    public void Serialize_EscalatedRequest_MatchesItsGoldenAndRoundTrips()
+    {
+        var bytes = CanonicalProfile.SerializeCanonical(Escalated());
+
+        Assert.Equal(Golden("approval_request_escalated.json"), bytes);
+        Assert.Equal(bytes, CanonicalProfile.SerializeCanonical(JsonSerializer.Deserialize<ApprovalRequest>(bytes, CanonicalProfile.Options)!));
+    }
+
+    [Fact]
+    public void Serialize_EscalatedRequest_AppendsTheEscalationMembersAfterEveryExistingOne()
+    {
+        var json = JsonNode.Parse(CanonicalProfile.SerializeCanonical(Escalated()))!.AsObject();
+        var keys = json.Select(pair => pair.Key).ToList();
+
+        Assert.Equal(["ttl", "escalated_to_roles", "escalated_at_utc", "escalation_trigger"], keys.TakeLast(4));
+        Assert.Equal("2026-06-12T10:02:00.000Z", (string?)json["escalated_at_utc"]);
+        Assert.Equal("timeout", (string?)json["escalation_trigger"]);
+    }
+
+    /// <summary>D6: an escalation with no route writes no <c>escalated_to_roles</c> at all, not an empty list.</summary>
+    [Fact]
+    public void Serialize_UnroutedEscalation_OmitsTheRoles()
+    {
+        var json = JsonNode.Parse(CanonicalProfile.SerializeCanonical(HitlFixtures.Escalation().ApplyTo(HitlFixtures.PendingRequest())))!.AsObject();
+
+        Assert.False(json.ContainsKey("escalated_to_roles"));
+        Assert.True(json.ContainsKey("escalated_at_utc"));
+    }
+
+    [Theory]
+    [InlineData(nameof(ApprovalRequest.EscalatedToRoles))]
+    [InlineData(nameof(ApprovalRequest.EscalatedAtUtc))]
+    [InlineData(nameof(ApprovalRequest.EscalationTrigger))]
+    public void EscalationMembers_AreNotRequired(string property) =>
+        Assert.Empty(typeof(ApprovalRequest).GetProperty(property)!.GetCustomAttributes(typeof(RequiredMemberAttribute), false));
+
+    private static ApprovalRequest Escalated() => HitlFixtures.Escalation("workflow-admin").ApplyTo(HitlFixtures.PendingRequest());
 
     private static ApprovalRequest Withdrawn() => HitlFixtures.PendingRequest() with
     {

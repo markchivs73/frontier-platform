@@ -1,1 +1,3 @@
 #nullable enable
+*REMOVED*Frontier.Platform.Workflow.Orchestration.EscalateApprovalActivity.EscalateApprovalActivity(Frontier.Platform.Hitl.IApprovalStore! store) -> void
+Frontier.Platform.Workflow.Orchestration.EscalateApprovalActivity.EscalateApprovalActivity(Frontier.Platform.Hitl.IApprovalStore! store, Frontier.Platform.Hitl.IEscalationRouteResolver! routes, System.TimeProvider! time) -> void
