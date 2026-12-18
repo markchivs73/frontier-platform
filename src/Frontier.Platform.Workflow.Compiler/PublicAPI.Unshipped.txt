@@ -8,3 +8,9 @@ Frontier.Platform.Workflow.Compiler.PublishEvidenceMissingException.PublishEvide
 Frontier.Platform.Workflow.Compiler.PublishEvidenceMissingException.PublishEvidenceMissingException(string! proposalId, string! definitionHash) -> void
 Frontier.Platform.Workflow.Compiler.Storage.TestRunDocument.DefinitionHash.get -> string?
 Frontier.Platform.Workflow.Compiler.Storage.TestRunDocument.DefinitionHash.init -> void
+Frontier.Platform.Workflow.Compiler.Storage.CosmosDefinitionStore.StampDesignTurnsAsync(string! workflowId, System.Collections.Generic.IReadOnlyList<string!>! turnIds, int publishedVersion, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task!
+Frontier.Platform.Workflow.Compiler.Storage.DefinitionVersionDocument.DesignTurnIds.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Frontier.Platform.Workflow.Compiler.Storage.DefinitionVersionDocument.DesignTurnIds.init -> void
+Frontier.Platform.Workflow.Compiler.Storage.DesignTurnDocument.PublishedVersion.get -> int?
+Frontier.Platform.Workflow.Compiler.Storage.DesignTurnDocument.PublishedVersion.init -> void
+Frontier.Platform.Workflow.Compiler.Storage.IDefinitionStore.StampDesignTurnsAsync(string! workflowId, System.Collections.Generic.IReadOnlyList<string!>! turnIds, int publishedVersion, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task!
